@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -eu
+url=
+file=
+while (( $# )); do
+  case "$1" in
+    https://*) url=$1 ;;
+    -o) shift; file=$1 ;;
+  esac
+  shift
+done
+case "$url" in
+  https://github.com/"$TEST_REPO"/releases/download/v*/maxpanel-linux-amd64) cp /release/maxpanel-linux-amd64 "$file" ;;
+  https://github.com/"$TEST_REPO"/releases/latest/download/SHA256SUMS.txt)
+    sha256sum /tmp/online.sh | sed 's|/tmp/online.sh|install.sh|' > "$file" ;;
+  https://github.com/"$TEST_REPO"/releases/latest/download/install.sh|https://github.com/"$TEST_REPO"/releases/download/v*/install.sh)
+    if [[ ${TEST_PARTIAL:-} == 1 ]]; then head -n 2 /tmp/online.sh > "$file"; exit 18; fi
+    cp /tmp/online.sh "$file"
+    if [[ ${TEST_CORRUPT:-} == 1 ]]; then echo '# fixture mismatch' >> "$file"; fi ;;
+  *) exit 2 ;;
+esac

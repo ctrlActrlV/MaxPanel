@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+case "$1" in
+  status)
+    echo "Status: active"
+    echo "[ 1] 22/tcp       ALLOW IN    Anywhere"
+    echo "[ 2] 443/tcp      ALLOW IN    Anywhere" ;;
+  show) printf 'ufw allow 22/tcp\nufw allow 8443/tcp\n' ;;
+  allow|deny|--force|disable) exit 0 ;;
+  *) exit 2 ;;
+esac

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -eu
+# For installer tests this simulates the service lifecycle inside an isolated container.
+case "$1" in
+  list-units)
+    echo "nginx.service loaded active running Web server"
+    echo "demo.service loaded failed failed Demo worker"
+    echo "ssh.service loaded active running OpenSSH server"
+    exit 0 ;;
+  restart|reload) exit 0 ;;
+esac
+if [[ $1 == start && ${3:-} == demo.service ]]; then exit 0; fi
+[[ -e /tmp/mp-test-only ]] || exit 1
+case "$1" in
+  is-active) [[ -e /tmp/mp.pid ]] && kill -0 "$(cat /tmp/mp.pid)" ;;
+  is-enabled) test -e /tmp/enabled ;;
+  stop|disable)
+    if [[ -s /tmp/mp.pid ]]; then
+      pid=$(cat /tmp/mp.pid)
+      kill "$pid" 2>/dev/null || true
+      for _ in {1..30}; do
+        [[ ! -f /proc/$pid/status ]] && break
+        grep -q '^State:.*Z' "/proc/$pid/status" 2>/dev/null && break
+        sleep .05
+      done
+      rm /tmp/mp.pid
+    fi
+    if [[ $1 == disable ]]; then rm -f /tmp/enabled; fi ;;
+  daemon-reload) ;;
+  start|enable)
+    # shellcheck disable=SC1091
+    . /etc/maxpanel/maxpanel.conf
+    if [[ $1 == enable && -e /tmp/fail-activation ]]; then exit 1; fi
+    touch /tmp/enabled
+    GOMEMLIMIT=32MiB GOMAXPROCS=2 maxpanel --hosting --listen "$MP_BIND:$MP_PORT" --ssh-port "$MP_SSH" \
+      --tls-cert /etc/maxpanel/tls/cert.pem --tls-key /etc/maxpanel/tls/key.pem > /tmp/mp.log 2>&1 8>&- 9>&- &
+    echo $! >/tmp/mp.pid ;;
+  *) exit 2 ;;
+esac
