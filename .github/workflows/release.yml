@@ -1,0 +1,130 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version matching the Makefile, for example v0.3.2'
+        required: true
+        type: string
+env:
+  VERSION: ${{ inputs.version || github.ref_name }}
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ inputs.version || github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Validate the version and source branch
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main ]]
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.x'
+          check-latest: true
+          cache: false
+      - name: Test and package
+        run: |
+          grep -Fx "VERSION ?= $VERSION" Makefile
+          make vet test release
+          shellcheck dist/install.sh dist/offline.sh tests/*.sh tests/fixtures/*
+          bash tests/install.sh
+          (cd dist && sha256sum --strict -c SHA256SUMS.txt)
+          {
+            echo 'Host static websites, WordPress, PHP, Node.js, Python and reverse proxies on Debian, Ubuntu or Raspberry Pi OS.'
+            echo
+            echo '## Install in one command'
+            echo
+            echo 'Restrict TCP 8443 to your management network first. Run on a systemd server with curl, ca-certificates and sudo.'
+            echo
+            echo '```sh'
+            bash scripts/install-command.sh "$GITHUB_REPOSITORY" "$VERSION" dist/install.sh
+            echo '```'
+            echo
+            echo 'Check the certificate fingerprint over SSH before entering the setup token. Back up your settings and sites before an upgrade.'
+            echo
+            echo '## First sign-in'
+            echo
+            echo '1. Open the HTTPS address printed by the installer.'
+            echo '2. Compare the fingerprint with `sudo maxpanel-ctl info` over SSH.'
+            echo '3. Run `sudo maxpanel-ctl setup-token` to create your administrator. Set up an authenticator under **Security**.'
+            echo '4. Select **Websites → Add website** to publish your first site.'
+            echo
+            echo "For offline installation, check the universal installer against SHA256SUMS.txt and run \`sudo bash maxpanel-$VERSION.run\`."
+            echo
+            echo "[Install and upgrade](https://github.com/$GITHUB_REPOSITORY/blob/$VERSION/INSTALL.md) · [Website guide](https://github.com/$GITHUB_REPOSITORY/blob/$VERSION/HOSTING.md) · [Changes](https://github.com/$GITHUB_REPOSITORY/blob/$VERSION/CHANGELOG.md)"
+          } > dist/notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 0
+          path: |
+            dist/maxpanel-linux-*
+            dist/install.sh
+            dist/SHA256SUMS.txt
+            dist/*.zip
+            dist/*.run
+            dist/notes.md
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+      attestations: write
+      id-token: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: dist
+      - name: Verify release file set
+        working-directory: dist
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          for name in install.sh SHA256SUMS.txt notes.md maxpanel-linux-{amd64,arm64,armv6,armv7} "maxpanel-$VERSION."{zip,run}; do
+            test -s "$name" && test ! -L "$name" || exit 1
+          done
+          test "$(find . -mindepth 1 | wc -l)" -eq 9
+          test "$(wc -l < SHA256SUMS.txt)" -eq 7
+          sha256sum --strict -c SHA256SUMS.txt
+      - name: Attest public release files
+        if: github.event.repository.private == false
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/maxpanel-linux-*
+            dist/install.sh
+            dist/SHA256SUMS.txt
+            dist/*.zip
+            dist/*.run
+      - name: Publish verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: dist
+        run: |
+          target=(--verify-tag)
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main ]]
+            tags=$(git ls-remote --tags --refs "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/$VERSION")
+            [[ -z "$tags" ]] || { echo "Tag already exists. Refusing to reuse it."; exit 1; }
+            target=(--target "$GITHUB_SHA")
+          fi
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" "${target[@]}" --title "MaxPanel $VERSION" \
+            --generate-notes --notes-file notes.md maxpanel-linux-* install.sh SHA256SUMS.txt *.zip *.run
