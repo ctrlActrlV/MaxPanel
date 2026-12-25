@@ -27,7 +27,13 @@ The dashboard runs from one Go binary. It needs no separate panel database, Dock
 
 Start with a fresh systemd server, working APT sources, `curl`, CA certificates and `sudo`. MaxPanel builds are available for AMD64, ARM64, ARMv7 and ARMv6. Website packages vary by OS and CPU.
 
-**[Copy the install command for v0.3.2](https://github.com/ctrlActrlV/MaxPanel/releases/tag/v0.3.2)** and run it over SSH. The command checks the tagged installer before sudo. The installer selects the binary for your CPU, checks its digest and enables MaxPanel and Nginx.
+Run this command over SSH to install **MaxPanel v0.3.2**. If you are already root, replace `sudo bash` with `bash`.
+
+```sh
+(f=$(mktemp /tmp/maxpanel.XXXXXXXX) && trap 'rm -f -- "$f"' EXIT && curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize 262144 https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.3.2/install.sh -o "$f" && echo "fdce7e9921c9879d0e5c6a459ce46c3567b8508915685fc7fb7cf03542997827  $f" | sha256sum -c --status - && sudo bash "$f")
+```
+
+The command verifies the tagged installer before sudo. The installer selects the binary for your CPU, checks its digest and enables MaxPanel and Nginx. You can also [inspect the installer](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.3.2/install.sh) and [review the build attestation](https://github.com/ctrlActrlV/MaxPanel/attestations/86870731).
 
 For an offline installation, download the [universal installer](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.3.2/maxpanel-v0.3.2.run) and compare its SHA-256 against the [checksums](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.3.2/SHA256SUMS.txt). Run the installer from its directory.
 
