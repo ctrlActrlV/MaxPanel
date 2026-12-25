@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>MaxPanel</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/hosting.css">
+  <script defer src="/hosting.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <main id="auth" class="gate">
+    <div class="entry">
+      <div class="brand"><img src="/mark.svg" alt="" width="34" height="34">MaxPanel</div>
+      <h1 id="welcome">Connecting to the server…</h1>
+      <p id="intro"></p>
+      <form id="signin" hidden>
+        <label id="token-label">Setup token
+          <input name="token" type="password" autocomplete="off" spellcheck="false">
+          <span>Run <code>sudo maxpanel-ctl setup-token</code> on the server to retrieve it.</span>
+        </label>
+        <label>Username<input name="username" autocomplete="username" maxlength="32" required autocapitalize="none" spellcheck="false"></label>
+        <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+        <label id="otp-label">Authenticator code (if enabled)<input name="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"></label>
+        <button id="submit" class="primary">Sign in</button>
+      </form>
+      <p role="alert" id="auth-error" class="bad"></p>
+      <button id="retry" hidden>Reconnect</button>
+      <noscript>Enable JavaScript to manage this server.</noscript>
+    </div>
+  </main>
+  <div id="app" hidden>
+    <header>
+      <div class="wrap mast">
+        <span class="brand"><img src="/mark.svg" width="30" height="30" alt="">MaxPanel</span>
+        <nav aria-label="Server management">
+          <a href="#websites" id="websites-link" hidden>Websites</a>
+          <a href="#overview">Overview</a>
+          <a href="#services">Services</a>
+          <a href="#firewall">Firewall</a>
+          <a href="#security">Security</a>
+        </nav>
+        <div class="line account"><span id="account"></span><button id="logout">Sign out</button></div>
+      </div>
+    </header>
+    <main class="wrap pages">
+      <p id="notice" role="alert" class="bad"></p>
+      <section id="websites" hidden>
+        <div id="hosting-job" role="status" hidden></div>
+        <div id="hosting-content"></div>
+      </section>
+      <section id="overview" hidden>
+        <div class="heading">
+          <div><h1 id="host">Reading server details…</h1><p id="os"></p></div>
+          <div class="line"><span id="sync"></span><button id="pause">Pause updates</button></div>
+        </div>
+        <div class="summary">
+          <article class="plot">
+            <div class="line between"><h2>CPU and memory</h2><span>Last 5 minutes</span></div>
+            <div class="legend">
+              <div>CPU <strong id="cpu"></strong></div>
+              <div>Memory <strong id="memory"></strong></div>
+            </div>
+            <div class="graph">
+              <div class="ticks"><span>100%</span><span>75%</span><span>50%</span><span>25%</span><span>0%</span></div>
+              <div>
+                <svg id="chart" viewBox="0 0 600 200" role="img" aria-label="CPU and memory use in the past five minutes" preserveAspectRatio="none">
+                  <path d="M0 0H600M0 50H600M0 100H600M0 150H600M0 200H600"></path>
+                  <path id="cpu-line"></path><path id="mem-line"></path>
+                </svg>
+                <div class="axis"><span>5 min ago</span><span>3 min</span><span>1 min</span><span>Now</span></div>
+              </div>
+            </div>
+            <p id="samples"></p>
+          </article>
+          <article class="capacity">
+            <h2>Storage and memory</h2>
+            <div id="usage"></div>
+            <div class="line between"><span>MaxPanel RSS</span><strong id="rss"></strong></div>
+          </article>
+        </div>
+        <div class="pair">
+          <article><h2>System</h2><dl id="system"></dl></article>
+          <article><h2>Network traffic</h2><dl id="traffic"></dl></article>
+        </div>
+        <article>
+          <div class="heading"><h2>Top processes by memory</h2><button id="process-refresh">Refresh processes</button></div>
+          <p id="process-state" role="status"></p>
+          <table><thead><tr><th>Process</th><th>PID</th><th>Resident memory</th></tr></thead><tbody id="process-list"></tbody></table>
+        </article>
+      </section>
+      <section id="services" hidden>
+        <div class="heading"><h1>Services</h1><button id="services-refresh">Refresh services</button></div>
+        <div class="line filters">
+          <label>Filter by unit or description<input type="search" id="search"></label>
+          <label>State<select id="state"><option value="">All states</option><option>active</option><option>failed</option><option>inactive</option></select></label>
+        </div>
+        <p role="status" id="service-count"></p>
+        <div id="service-list" class="rows"></div>
+      </section>
+      <section id="firewall" hidden>
+        <div class="heading"><h1>Firewall</h1><button id="firewall-refresh">Refresh firewall</button></div>
+        <article>
+          <div class="heading"><h2 id="ufw" role="status">Checking UFW…</h2><button id="toggle" hidden></button></div>
+          <p id="fw-help"></p>
+          <form id="rule" class="line filters" hidden>
+            <label>Action<select name="action"><option value="allow">Allow</option><option value="deny">Deny</option></select></label>
+            <label>Port<input type="number" name="port" min="1" max="65535" required></label>
+            <label>Protocol<select name="proto"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="any">Both</option></select></label>
+            <button class="primary">Add rule</button>
+          </form>
+          <div class="rows" id="rules"></div>
+        </article>
+      </section>
+      <section id="security" hidden>
+        <div class="heading"><div><h1>Account security</h1><p>Changing your sign-in details signs out every session.</p></div></div>
+        <div class="pair">
+          <article>
+            <h2>Two-factor authentication</h2>
+            <p id="factor"></p>
+            <form id="two-factor">
+              <label>Current password<input type="password" name="password" required autocomplete="current-password"></label>
+              <label id="disable-label" hidden>Authenticator code<input name="code" autocomplete="one-time-code" pattern="[0-9]{6}" inputmode="numeric" maxlength="6"></label>
+              <button id="configure"></button>
+            </form>
+            <form id="verify" hidden>
+              <p>Enter this key in your authenticator app. Verify the code within 10 minutes. Wait for the next code before signing in.</p>
+              <code id="secret"></code>
+              <label>Authenticator code<input name="code" autocomplete="one-time-code" pattern="[0-9]{6}" inputmode="numeric" maxlength="6" required></label>
+              <div class="line"><button class="primary">Verify and enable</button><button type="button" id="cancel-setup">Cancel</button></div>
+            </form>
+          </article>
+          <article>
+            <h2>Change password</h2>
+            <form id="password">
+              <label>Current password<input name="current_password" type="password" required autocomplete="current-password"></label>
+              <label>New password<input name="new_password" type="password" required minlength="12" autocomplete="new-password"><span>Use at least 12 characters.</span></label>
+              <button>Update password</button>
+            </form>
+          </article>
+        </div>
+        <article>
+          <div class="heading"><h2>Recent activity</h2><button id="audit-refresh">Refresh activity</button></div>
+          <div id="audit" class="rows" role="status"></div>
+        </article>
+      </section>
+    </main>
+    <footer class="wrap line between"><span id="version"></span><span id="server-name"></span></footer>
+  </div>
+  <dialog id="dialog" aria-labelledby="title">
+    <h2 id="title"></h2>
+    <p id="detail"></p>
+    <pre id="logs" tabindex="0" hidden></pre>
+    <form method="dialog" class="line"><button value="cancel" id="cancel" autofocus>Cancel</button><button id="confirm" value="ok">Confirm</button></form>
+  </dialog>
+  <div id="toast" role="status"></div>
+</body>
+</html>
