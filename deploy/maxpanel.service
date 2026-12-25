@@ -1,0 +1,27 @@
+[Unit]
+Description=MaxPanel server control panel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/maxpanel/maxpanel.conf
+Environment=GOMEMLIMIT=32MiB GOMAXPROCS=2
+ExecStart=/usr/local/bin/maxpanel --hosting --listen ${MP_BIND}:${MP_PORT} --ssh-port ${MP_SSH} --data-dir /var/lib/maxpanel --tls-cert /etc/maxpanel/tls/cert.pem --tls-key /etc/maxpanel/tls/key.pem
+Restart=on-failure
+RestartSec=3
+MemoryMax=64M
+CPUQuota=50%
+TasksMax=48
+UMask=0077
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictRealtime=yes
+LockPersonality=yes
+LimitNOFILE=256
+
+[Install]
+WantedBy=multi-user.target
