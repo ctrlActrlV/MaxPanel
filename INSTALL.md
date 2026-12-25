@@ -1,0 +1,61 @@
+# Installing MaxPanel v0.3.2
+
+Use an IPv4 Debian, Ubuntu or Raspberry Pi OS server booted with systemd.
+Choose a trusted release and check its SHA-256 against the release manifest before running it as root.
+Keep your SSH connection and provider console available until sign-in works.
+
+## Install from GitHub in one command
+
+On the official repository's Releases page, choose the release you trust. Restrict TCP 8443 at the provider firewall first. Copy the single shell command from that version's notes into the server terminal. It needs curl, ca-certificates, sha256sum and sudo. If you are already root, replace `sudo bash` with `bash`. To listen only on loopback, replace `sudo bash` with `sudo MAXPANEL_BIND=127.0.0.1 bash`.
+
+The command downloads the tagged installer over HTTPS into a temporary file. A failed download or checksum mismatch stops installation before sudo. The installer checks the binary for the detected architecture before activation. The command and its digest come from the same publisher. Verify the publisher, repository and release. For an independent check against the GitHub workflow identity, see the public source repository's RELEASING.md.
+
+## Install from a local file
+
+Copy the universal installer to your server. Run the following command from its directory.
+
+```sh
+sudo bash maxpanel-v0.3.2.run
+```
+
+If you have the ZIP instead, extract it and run `sudo bash ./install.sh` in the extracted folder.
+The offline installer selects a bundled AMD64, ARM64, ARMv7 or ARMv6 binary. It uses Bash, standard system utilities, flock, systemctl and, for the .run package, tar and gzip. A standalone package defers Nginx to the first site unless MAXPANEL_NGINX=1 is set. A fresh GitHub network install includes Nginx by default. MAXPANEL_NGINX=0 defers it. Website provisioning needs working APT sources and network access for missing components.
+If signed in as root, omit sudo.
+
+The default is HTTPS on all IPv4 interfaces, TCP 8443. Restrict inbound access to your administrative network.
+MaxPanel leaves local and provider firewall rules alone. On a server with custom SSH settings, specify the actual port explicitly.
+For a tunnel-only installation with SSH on port 2222, run these commands, first on the server and then on your workstation.
+
+```sh
+sudo MAXPANEL_BIND=127.0.0.1 MAXPANEL_PORT=9443 MAXPANEL_SSH_PORT=2222 bash maxpanel-v0.3.2.run
+ssh -N -L 9443:127.0.0.1:9443 -p 2222 user@server
+```
+
+Visit `https://127.0.0.1:9443` for that tunnel or use the URL printed by the default install.
+Behind NAT, substitute your reachable server IP. Compare the self-signed certificate's SHA-256 fingerprint with `sudo maxpanel-ctl info` over SSH before accepting it.
+Retrieve the one-time token over SSH with `sudo maxpanel-ctl setup-token`. Create an administrator, then set up an authenticator in Security.
+Treat panel access like administrative access to the host.
+
+## First website
+
+Select **Websites**, then **Add website**. Choose the site type and enter the primary domain and any aliases. See [the hosting guide](HOSTING.md) for deployment, software choices, certificates and site backups.
+
+## Upgrading to v0.3.2
+
+Save a panel backup and download private website backups first. Wait for website jobs and uploads to finish before reinstalling. The installer and maintenance commands share a lock with the service starting in v0.3.1. Keep the original installer and a separate SSH session available for recovery. Sign in again after the service restarts.
+
+Check that /var/lib/maxpanel and its state.json belong to root, with permissions 0700 and 0600 respectively. Check for symlinks and invalid restored site records before upgrading. A panel with unsafe state or a malformed catalog will refuse to start. Restore from a trusted backup if ownership or contents are unexpected. For GitHub upgrades, confirm the stored MP_REPO matches your publisher. Changing publisher requires deliberate review of /etc/maxpanel/maxpanel.conf.
+
+Existing sites retain their installed Nginx files. In a maintenance window, pause and resume each active site in Websites to regenerate its rules. A paused site receives the new rules on resume. Check custom changes and keep a configuration backup first. Verify each hostname, HTTPS redirect and application afterward.
+
+Review the runtime shown on each PHP or WordPress website. Versions before v0.3.1 could choose a different installed PHP release during creation. Use **Apply runtime** to change it. If WordPress uploads from the previous release do not display, use **Site → Repair file access**. See the hosting guide for scope and recovery.
+
+## Maintenance
+
+- Use `sudo maxpanel-ctl status`, `info`, `logs` or `restart` to diagnose startup problems.
+- Run `sudo maxpanel-ctl backup` in a private directory. Keep this file encrypted off the server. It contains the password hash, authenticator secret, audit data, configuration, TLS key and hosting catalog with database credentials. Back up each website separately. The panel backup does not contain application files, website databases or the operating system accounts needed to serve them.
+- To update, run a newer offline installer. For a pinned update, use the new release’s one-line command. GitHub installations also support `sudo maxpanel-ctl update` to retrieve the latest installer and verify its digest against the same repository’s release manifest. Back up first. The installer reuses the stored address and ports. It attempts to restore prior files and service state if activation or the HTTPS check fails.
+- For recovery, use `sudo maxpanel-ctl reset-password` or `sudo maxpanel-ctl reset-totp`. Both interrupt active sessions. Resetting the password keeps the authenticator enabled.
+- To restore a trusted backup on an installed server, stop MaxPanel, inspect the tar contents, extract it as root to /, and run the matching release installer. Verify sign-in and the certificate again. Restoring older state also restores older credentials.
+- The generated certificate lasts two years. Before expiry, back up, stop MaxPanel, move /etc/maxpanel/tls to a private location and rerun the installer. Verify the new fingerprint. Health checks expect the generated certificate to cover 127.0.0.1.
+- `sudo maxpanel-ctl uninstall` keeps settings and data. To remove them too, use `sudo MAXPANEL_PURGE_DATA=1 maxpanel-ctl uninstall`. Purging is blocked while sites are registered. It permanently removes /etc/maxpanel and /var/lib/maxpanel, including all remaining site archives. Normal removal leaves websites and runtime packages installed. Review any firewall rules you set separately.
