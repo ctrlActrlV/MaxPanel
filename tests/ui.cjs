@@ -1,0 +1,124 @@
+// Run only against a disposable MaxPanel instance with the fixtures on PATH.
+const { chromium } = require("playwright");
+const { randomBytes, createHmac } = require("node:crypto");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+function otp(secret) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const bits = [...secret].map(c => alphabet.indexOf(c).toString(2).padStart(5, "0")).join("");
+  const key = Buffer.from(bits.match(/.{8}/g).map(b => parseInt(b, 2)));
+  const count = Buffer.alloc(8);
+  count.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  const digest = createHmac("sha1", key).update(count).digest();
+  return String((digest.readUInt32BE(digest[19] & 15) & 0x7fffffff) % 1000000).padStart(6, "0");
+}
+async function nextCode(secret, used) {
+  for (let i = 0; i < 3; i++) {
+    const code = otp(secret);
+    if (code !== used) return code;
+    await new Promise(resolve => setTimeout(resolve, 30500 - Date.now() % 30000));
+  }
+  throw new Error("Authenticator did not advance");
+}
+async function run() {
+  const { MP_TEST_URL: url, MP_SCREENSHOTS: folder } = process.env;
+  assert(/^https:\/\/127\.0\.0\.1:\d+$/.test(url));
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+  const page = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width: 1366, height: 980 } });
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  page.on("console", msg => { if (msg.type() === "error") errors.push(msg.text()); });
+  page.setDefaultTimeout(6000);
+  const click = s => page.locator(s).first().click();
+  const input = (form, name, value) => page.fill("#" + form + " [name=" + name + "]", value);
+  const wait = s => page.waitForSelector(s);
+  const snap = async name => {
+    if (folder) {
+      fs.mkdirSync(folder, {recursive:true});
+      await page.screenshot({path:path.join(folder,name + ".png"),fullPage:true});
+    }
+  };
+  const fits = async label => assert(await page.evaluate(() =>
+    document.documentElement.scrollWidth <= innerWidth), label + " overflows");
+  const initial = randomBytes(18).toString("hex");
+  const password = randomBytes(18).toString("hex");
+  const signIn = async (pw, code) => {
+    await wait("#signin");
+    await input("signin", "username", "test-admin");
+    await input("signin", "password", pw);
+    if (code) await input("signin", "code", code);
+    await click("#submit");
+    await wait("#app");
+  };
+  try {
+    await page.goto(url);
+    await wait("#token-label");
+    await snap("setup");
+    await input("signin", "token", process.env.MP_TEST_TOKEN);
+    await signIn(initial);
+    await wait("#process-list tr");
+    await wait("#cpu-line[d^=M]");
+    await snap("overview");
+    await click("#pause");
+    await wait("#pause:text('Resume')");
+    await click("#pause");
+    for (const w of [1366, 1024, 768, 390, 320]) {
+      await page.setViewportSize({width:w, height:900});
+      for (const section of ["services","firewall","security","overview"]) {
+        await click('a[href="#' + section + '"]');
+        await wait({services:"#service-list button",firewall:"#rules button",security:"#audit > div",overview:"#process-list tr"}[section]);
+        await fits(section + " " + w);
+        if (w === 390) await snap(section + "-mobile");
+      }
+    }
+    await page.setViewportSize({width:1280,height:960});
+    await click('a[href="#services"]');
+    await page.selectOption("#state", "failed");
+    await wait("#service-list code:text('demo.service')");
+    assert.equal(await page.locator("#service-list code").count(), 1);
+    await click("#service-list button");
+    await wait("#logs:text('Test journal')");
+    await page.keyboard.press("Escape");
+    await click("#service-list button:text('Start')");
+    await click("#confirm");
+    await wait("#toast:text('completed')");
+    await click('a[href="#firewall"]');
+    await wait("#rules button");
+    assert.equal(await page.locator("#rules button").count(), 1);
+    await click("#rules button");
+    await click("#cancel");
+    await input("rule","port","8081");
+    await click("#rule button");
+    await click("#confirm");
+    await wait("#toast:text('Rule submitted')");
+    await click('a[href="#security"]');
+    await input("password","current_password",initial);
+    await input("password","new_password",password);
+    await click("#password button");
+    await signIn(password);
+    await input("two-factor","password",password);
+    await click("#configure");
+    await wait("#secret");
+    const secret = await page.textContent("#secret");
+    const enrolled = otp(secret);
+    await input("verify","code",enrolled);
+    await click("#verify button");
+    await wait("#otp-label");
+    const loginCode = await nextCode(secret, enrolled);
+    await signIn(password,loginCode);
+    await input("two-factor","password",password);
+    await input("two-factor","code",await nextCode(secret,loginCode));
+    await click("#configure");
+    await signIn(password);
+    await click("#logout");
+    await wait("#signin");
+    assert.deepEqual(errors, []);
+    console.log("PASS setup, chart, pause, process memory, 5 widths, service filter, logs, Escape, service action, firewall, password and TOTP lifecycle, logout");
+  } catch (err) {
+    console.error("Last visible message", await page.innerText("#notice"), await page.innerText("#auth-error"), errors);
+    throw err;
+  } finally { await browser.close(); }
+}
+run().catch(err => {console.error(err.message); process.exitCode = 1;});
