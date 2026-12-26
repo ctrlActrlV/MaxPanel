@@ -86,8 +86,11 @@ async function run() {
     await click("#process-refresh");
     await wait("#process-list tr");
     await click("#activity");
-    await wait("#results .event");
-    await click("#tools-close");
+    await wait("#history #audit > div");
+    assert(page.url().endsWith("#activity"));
+    assert.equal(await page.locator("dialog[open]").count(),0);
+    await page.reload();
+    await wait("#history #audit > div");
     await click('nav a[href="#overview"]');
     await click("#pause");
     await wait("#pause:text('Resume')");
@@ -97,7 +100,7 @@ async function run() {
       for (const section of ["services","firewall","security","processes","overview"]) {
         if (await page.isVisible("#menu")) await click("#menu");
         await click('nav a[href="#' + section + '"]');
-        await wait({services:"#service-list button",firewall:"#rules button",security:"#audit > div",processes:"#process-list tr",overview:"#top-processes .line"}[section]);
+        await wait({services:"#service-list button",firewall:"#rules button",security:"#two-factor",processes:"#process-list tr",overview:"#top-processes .line"}[section]);
         await fits(section + " " + w);
         if (w === 390) await snap(section + "-mobile");
       }
@@ -109,7 +112,17 @@ async function run() {
     assert.equal(await page.locator("#service-list code").count(), 1);
     await click("#service-list button");
     await wait("#logs:text('Test journal')");
-    await page.keyboard.press("Escape");
+    assert(page.url().endsWith("#services/demo.service"));
+    await page.reload();
+    await wait("#logs:text('Test journal')");
+    await click('#journal a');
+    await wait("#service-list button");
+    await page.selectOption("#state", "failed");
+    await click("#service-list button");
+    await wait("#logs:text('Test journal')");
+    await page.goBack();
+    await wait("#service-list button");
+    assert.equal(await page.inputValue("#state"), "failed");
     await click("#service-list button:text('Start')");
     await click("#confirm");
     await wait("#toast:text('completed')");
@@ -154,7 +167,7 @@ async function run() {
     await click("#logout");
     await wait("#signin");
     assert.deepEqual(errors, []);
-    console.log("PASS setup, chart, pause, process memory, 5 widths, service filter, logs, Escape, service action, firewall, password and TOTP lifecycle, logout");
+    console.log("PASS setup, chart, pause, process memory, 5 widths, service filter, journal and activity pages, Back, service action, firewall, password and TOTP lifecycle, logout");
   } catch (err) {
     console.error("Last visible message", await page.innerText("#notice"), await page.innerText("#auth-error"), errors);
     throw err;

@@ -130,6 +130,9 @@ for domain,expected in [("static",b"public test marker"),("php",b"PHP 8"),("node
 print("PASS responses from all six sites on one host",flush=True)
 if capacity.ENABLED:
     capacity.database_cycle(php, sql)
+if os.getenv("MP_WORKLOAD_SECONDS"):
+    import workload
+    workload.exercise(int(os.environ["MP_WORKLOAD_SECONDS"]), wp, root, sql)
 if os.getenv("MP_LOAD_SECONDS"):
     import load_sites
     with capacity.measure("mixed-load"):

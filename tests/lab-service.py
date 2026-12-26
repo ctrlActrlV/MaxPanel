@@ -27,6 +27,8 @@ if sys.argv[0].endswith("systemd-run"):
         info = pwd.getpwnam(uid)
         sys.exit(subprocess.call(cmd,user=uid,group=info.pw_gid,extra_groups=[],cwd=folder,
                                  env=dict(v.split("=",1)[1].split("=",1) for v in args if v.startswith("--setenv="))))
+    if cmd[0] == "/usr/bin/apt-get" and os.getenv("MP_COLD") == "1":
+        os.execv(cmd[0], cmd)
     if cmd[0] == "/usr/bin/certbot" and pathlib.Path("/tmp/mp-pebble/ca.pem").exists():
         # Route only to the isolated CA, even if Certbot has no account yet.
         os.environ["REQUESTS_CA_BUNDLE"]="/tmp/mp-pebble/ca.pem"
@@ -64,7 +66,8 @@ if sys.argv[0].endswith("systemd-run"):
     raise SystemExit("Test image missing a prerequisite: "+str(cmd))
 
 if unit=="nginx":
-    if not pathlib.Path("/run/nginx.pid").exists(): subprocess.check_call(["nginx"])
+    pid = pathlib.Path("/run/nginx.pid")
+    if not pid.exists() or not pid.read_text().strip(): subprocess.check_call(["nginx"])
     elif action=="reload": subprocess.check_call(["nginx","-s","reload"])
 elif unit.startswith("php8.") and unit.endswith("-fpm"):
     fail=pathlib.Path("/tmp/mp-fail-"+unit)
@@ -74,6 +77,21 @@ elif unit.startswith("php8.") and unit.endswith("-fpm"):
     pid=pathlib.Path("/run/php/"+unit+".pid")
     if pid.exists(): os.kill(int(pid.read_text()),signal.SIGUSR2)
     else: subprocess.check_call(["php-fpm"+unit[3:-4],"-g",str(pid),"-D"])
+elif unit == "mariadb" and os.getenv("MP_COLD") == "1":
+    def ready():
+        return subprocess.run(["mariadb", "-Nse", "SELECT 1"], capture_output=True).returncode == 0
+    if not ready():
+        account = pwd.getpwnam("mysql")
+        os.chown("/run/mysqld", account.pw_uid, account.pw_gid)
+        server = background(["mariadbd", "--user=mysql", "--skip-networking"])
+        for _ in range(150):
+            if ready():
+                break
+            if server.poll() is not None:
+                raise RuntimeError("MariaDB exited during startup")
+            time.sleep(.2)
+        else:
+            raise TimeoutError("MariaDB")
 elif unit=="redis-server":
     if not pathlib.Path("/run/redis/redis-server.pid").exists():
         os.makedirs("/run/redis",exist_ok=True)

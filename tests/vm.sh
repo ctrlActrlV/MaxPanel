@@ -3,8 +3,17 @@
 set -euo pipefail
 base=$(realpath "$1")
 cd "$(mktemp -d /tmp/mpguest.XXXXXXXX)"
+case "${MP_VM_ARCH:-amd64}" in
+  amd64) emulator=(qemu-system-x86_64 -machine q35 -cpu max) ;;
+  arm64) emulator=(qemu-system-aarch64 -machine virt -cpu cortex-a72
+                   -bios /usr/share/qemu-efi-aarch64/QEMU_EFI.fd) ;;
+  *) echo "Use amd64 or arm64 for MP_VM_ARCH" >&2; exit 2 ;;
+esac
 mkdir seed
+printf '%s\n' "${MP_VM_ARCH:-amd64}" >seed/architecture
 cp /tests/guest.sh seed/user-data
+if [[ ${MP_GUEST_ACME:-0} == 1 ]]; then cp /tests/guest_acme.py seed/; fi
+if [[ ${MP_GUEST_DATABASE:-0} == 1 ]]; then touch seed/cold-db; fi
 mkdir -p seed/pkgs
 cp /tmp/pkgs/*.deb seed/pkgs/
 (
@@ -24,10 +33,13 @@ if (( ${#previous[@]} )); then
   cp "${previous[0]}" seed/prior.run
 fi
 genisoimage -quiet -output seed.iso -volid cidata -joliet -rock seed
-timeout 1800 qemu-system-x86_64 -accel tcg,thread=single -cpu max -m 512 -smp 1 -nic user,model=virtio-net-pci,restrict=on \
-  -display none -monitor none -serial file:/tmp/serial.log -no-reboot \
+status=0
+timeout 1800 "${emulator[@]}" -accel tcg,thread=single -m 512 -smp 1 -nic user,model=virtio-net-pci,restrict=on \
+  -global virtio-net-pci.romfile= -display none -monitor none -serial file:serial.log -no-reboot \
   -drive file="$base",format=qcow2,if=virtio,snapshot=on \
-  -drive file=seed.iso,format=raw,if=virtio,readonly=on || true
-grep -aE 'MPGUEST|MemTotal:|MemAvailable:|SwapTotal:|Memory(Max|Current)=|MainPID=' /tmp/serial.log || true
-grep -aq 'MPGUEST PASS' /tmp/serial.log
-grep -aq 'MPGUEST exit=0' /tmp/serial.log
+  -drive file=seed.iso,format=raw,if=virtio,readonly=on || status=$?
+grep -aE 'MPGUEST|MemTotal:|MemAvailable:|SwapTotal:|Memory(Max|Current)=|MainPID=' serial.log || true
+if (( status )); then exit "$status"; fi
+grep -aq "MPGUEST architecture ${MP_VM_ARCH:-amd64} " serial.log
+grep -aq 'MPGUEST PASS' serial.log
+grep -aq 'MPGUEST exit=0' serial.log

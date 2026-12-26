@@ -8,6 +8,14 @@ Run these only on throwaway infrastructure. Use the release produced by `make re
 
 The system test checks the local brand assets, theme, keyboard shortcuts, chart controls, service and firewall actions, and account security across desktop and narrow screens. The hosting test below checks the six creation choices, alias search, status filter, site tabs and direct links to backups and databases.
 
+## Page navigation and setup
+
+Run `node tests/setup.cjs` with Playwright and Chromium available. This test serves the working tree’s UI through Playwright interception with synthetic requests. It covers both themes, all six site types, keyboard navigation, validation, overloaded lists, a missing site, duplicate ownership, an unavailable package, a lost POST response and reload while a job is active. Its certificate failure is simulated. Set CHROME_PATH for a system browser and MP_SCREENSHOTS for optional evidence.
+
+In the real hosting lab, `tests/websites.cjs` also exercises file edits and refresh, partial upload failure, domain edits, SQL import failure and success, credential clearing and recovery of a local backup. The browser account is synthetic. Do not point these tests at a live panel.
+
+Before starting Pebble, run `python3 -B /tests/validation.py` in an empty Debian hosting lab with PHP installed. This checks the job field and zero-based alias index, unsupported PHP, and recovery of an HTTP site after a simulated certificate failure. It creates and deletes only synthetic sites.
+
 ## Website integration
 
 Use a new disposable AMD64 Debian 12 container for each run. Run these commands from the source tree after building the release. The test mounts only the release and tests as read-only inputs and publishes only on loopback. It downloads packages, Node.js and WordPress. Do not mount host configuration, secrets, a database volume or the Docker socket.
@@ -56,6 +64,23 @@ Use a fresh disposable container and the same read-only mounts. The ARM and host
 - Run `python3 /tests/transfers.py` with the lab running and its site list empty. This creates and removes a loopback HTTP and WebSocket proxy, then checks an 8 MiB upload, download, overwrite protection, archive rejection and access log.
 - For MariaDB 12.3, a disposable companion database can run without network access. Share only its Unix socket directory with the lab. After stopping the fixture database, make the standard client socket path point at the companion socket. Verify the version using the local client and run the hosting suite. Keep the database data directory private to the companion and discard it after the check.
 
+## Cold package installation and longer traffic
+
+Start a new lab with the **Website integration** mounts. Use `--cpus 1 --memory 512m --memory-swap 512m` in place of its CPU and memory options. Keep Debian's policy-rc.d in place. Skip the dependency installation block and run these commands instead.
+
+```sh
+docker exec "$lab" touch /tmp/test-maxpanel
+docker exec -e MP_COLD=1 -e MP_CAPACITY=1 -e MP_LAB_SETUP_ONLY=1 "$lab" bash /tests/lab.sh
+docker exec -e MP_CAPACITY=1 -e MP_NODE_VERSION=24 -e MP_WORDPRESS_PHP=8.2 \
+  -e MP_WORKLOAD_SECONDS=600 "$lab" python3 -Bu /tests/hosting.py
+docker exec "$lab" cat /sys/fs/cgroup/memory.events
+docker stop "$lab"
+```
+
+The first pass requires an empty Debian 12 lab. It asks MaxPanel to install Nginx, PHP, MariaDB, Node.js with npm, Python hosting tools and Certbot through APT. It verifies the live MariaDB buffer sizes, connection limit and performance schema setting. The Docker fixture starts native daemons and runs real APT commands within the container cap. It does not reproduce the per-service systemd limits or distribution service startup during package installation.
+
+The second pass runs the six hosting checks and 8 MiB database recovery test. The optional workload accepts 30 to 900 seconds. It creates 160 synthetic posts with metadata as the WordPress user and installs a small must-use plugin that queries recent titles. Three loopback clients rotate through the sites, including WordPress search, posts and the front page. While they run, the test updates a SQL row, takes WordPress backups and checks panel metrics. It restores the last backup and verifies the plugin output. Use a new lab after an interrupted run. The backup files, accounts and generated content are disposable.
+
 ## Memory and restore failures
 
 For a Debian 12 lab with the distribution PHP, dependencies installed, an empty catalog and a running private CA, set the 512 MiB memory and swap limits above. Run these checks inside the container.
@@ -95,4 +120,37 @@ bash /tests/vm.sh /tmp/debian-12-genericcloud-amd64.qcow2
 
 The cloud-init guest uses a temporary snapshot, one emulated CPU, restricted user networking for local DHCP and a read-only NoCloud disk. The guest installs Nginx through MaxPanel from the staged packages. If the PHP-FPM package is staged, the guest preinstalls PHP before asking MaxPanel to create a PHP website. Expected results include `MPGUEST PASS` and `MPGUEST exit=0`. Stop the disposable container afterward. Never execute guest.sh directly on your host.
 
+For an ARM64 systemd guest, install `qemu-system-arm` and `qemu-efi-aarch64` in the disposable emulator container. Verify the Debian 12 genericcloud **arm64** image. Use only matching ARM64 or architecture-independent packages. In a new directory with an empty /tmp/pkgs, the following prepares a dependency set without relying on the emulator's installed AMD64 packages.
+
+```sh
+dpkg --add-architecture arm64
+apt-get update -qq
+mkdir -p /tmp/arm-debs/partial /tmp/pkgs
+apt-get -o APT::Architecture=arm64 -o Dir::State::status=/dev/null \
+  -o Dir::Cache::archives=/tmp/arm-debs -y -d --no-install-recommends install \
+  nginx:arm64 ca-certificates php8.2-fpm:arm64 php8.2-cli:arm64 php8.2-mysql:arm64 \
+  php8.2-xml:arm64 php8.2-gd:arm64 php8.2-zip:arm64 php8.2-curl:arm64 php8.2-mbstring:arm64
+cp /tmp/arm-debs/*.deb /tmp/pkgs/
+MP_VM_ARCH=arm64 bash /tests/vm.sh /tmp/debian-12-genericcloud-arm64.qcow2
+```
+
+The guest checks the package architecture before installation. The virtual Cortex-A72 uses UEFI and a serial console. Physical Raspberry Pi firmware, storage and Raspberry Pi OS repositories need separate checks.
+
 To test an upgrade, separately mount one verified previous installer under /tests/prior/ with its original filename, for example maxpanel-v0.3.2.run. You can also pass an alternate release directory and previous release directory as the second and third arguments to vm.sh. The VM installs the previous version first, creates and serves an uploaded page, upgrades in place and verifies the administrator, site ID and content. It then backs up the site, replaces and restores a file and checks the private panel archive. Staging UFW enables an additional guest-only firewall check for the management ports and rule changes. The optional PHP phase also checks 90 requests with three clients. Staging Redis and Docker enables extra package and service checks. The Docker check only queries the guest daemon. No host socket, privileged container, real workload or outside network is involved.
+
+## Optional Debian 13 guest checks
+
+Use the matching Debian 13 AMD64 genericcloud image, checksum and package sources in an empty emulator container. The following stages dependencies from the distribution without installing them on the emulator. Run it as root inside the disposable container with the same test and release mounts as the Debian 12 guest. Keep restricted guest networking enabled.
+
+```sh
+mkdir -p /tmp/pkgs/partial /tmp/guest-state
+touch /tmp/guest-state/status
+apt-get update -qq
+apt-get -o Dir::State::status=/tmp/guest-state/status -o Dir::Cache::archives=/tmp/pkgs \
+  -y -d --no-install-recommends install nginx ca-certificates ufw openssl pebble certbot \
+  mariadb-server mariadb-client php-fpm php-cli php-mysql php-xml php-gd php-curl php-zip php-mbstring
+MP_GUEST_ACME=1 MP_GUEST_DATABASE=1 bash /tests/vm.sh /tmp/debian-13-genericcloud-amd64.qcow2
+```
+
+- `MP_GUEST_ACME=1` stages a private Pebble test. Inside the VM, Certbot uses a local directory endpoint and a private CA bundle. The test checks the certificate Nginx serves, runs the renewal service before the certificate is due, then brings the renewal window and the systemd timer forward. The serial must change while the site is paused. The test changes only guest configuration and does not use a public CA or public DNS.
+- `MP_GUEST_DATABASE=1` installs PHP and MariaDB using the panel's package jobs, checks the live database settings and restores a database row on a PHP site. It requires the distribution metapackages above. Leave it off for the smaller Debian 12 PHP-only fixture.
