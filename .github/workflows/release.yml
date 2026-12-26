@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version matching the Makefile, for example v0.3.2'
+        description: 'Version matching the Makefile, for example v0.3.3'
         required: true
         type: string
 env:
@@ -41,24 +41,33 @@ jobs:
           shellcheck dist/install.sh dist/offline.sh tests/*.sh tests/fixtures/*
           bash tests/install.sh
           (cd dist && sha256sum --strict -c SHA256SUMS.txt)
+          awk -v version="$VERSION" '
+            /^## / { selected = ($0 == "## " version); next }
+            selected && NF { print }
+          ' CHANGELOG.md > changes.md
+          test -s changes.md
           {
             echo 'Host static websites, WordPress, PHP, Node.js, Python and reverse proxies on Debian, Ubuntu or Raspberry Pi OS.'
             echo
+            echo '## What changed'
+            echo
+            cat changes.md
+            echo
             echo '## Install in one command'
             echo
-            echo 'Restrict TCP 8443 to your management network first. Run on a systemd server with curl, ca-certificates and sudo.'
+            echo 'Use a fresh systemd server with curl, ca-certificates and sudo. Restrict TCP 8443 to trusted clients. MaxPanel runs as root for one administrator managing trusted sites.'
             echo
             echo '```sh'
             bash scripts/install-command.sh "$GITHUB_REPOSITORY" "$VERSION" dist/install.sh
             echo '```'
             echo
-            echo 'Check the certificate fingerprint over SSH before entering the setup token. Back up your settings and sites before an upgrade.'
+            echo 'If you are already root, replace `sudo bash` with `bash`. To upgrade, back up the panel and each website separately before running this command. Keep SSH available until you have checked your sites.'
             echo
             echo '## First sign-in'
             echo
             echo '1. Open the HTTPS address printed by the installer.'
             echo '2. Compare the fingerprint with `sudo maxpanel-ctl info` over SSH.'
-            echo '3. Run `sudo maxpanel-ctl setup-token` to create your administrator. Set up an authenticator under **Security**.'
+            echo '3. Get the one-time token with `sudo maxpanel-ctl setup-token` and create your administrator in the browser. Set up an authenticator under **Security**.'
             echo '4. Select **Websites → Add website** to publish your first site.'
             echo
             echo "For offline installation, check the universal installer against SHA256SUMS.txt and run \`sudo bash maxpanel-$VERSION.run\`."
