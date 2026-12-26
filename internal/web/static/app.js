@@ -49,7 +49,7 @@ function toast(message) {
 }
 function failure(err) {
   const msg = err.name === "TimeoutError" ? "Request timed out. Refresh before retrying." : err.message;
-  const id = $("app").hidden ? "auth-error" : "notice";
+  const id = $("app").hidden ? "auth-error" : $("creator").open ? "create-error" : "notice";
   text(id, msg);
   $(id).scrollIntoView({ block: "nearest" });
 }
@@ -99,8 +99,11 @@ async function init() {
     if (statusInfo.authenticated) {
       $("auth").hidden = true;
       $("app").hidden = false;
-      $("websites-link").hidden = !statusInfo.hosting;
+      for (const item of document.querySelectorAll("[data-hosting]")) item.hidden = !statusInfo.hosting;
+      if (!statusInfo.hosting) $("find").querySelector("span").textContent = "Search tools";
       text("account", statusInfo.username);
+      text("avatar", statusInfo.username.slice(0,2).toUpperCase());
+      text("server-name", location.host);
       text("version", "MaxPanel " + statusInfo.version);
       const enabled = statusInfo.totp_enabled;
       text("factor", enabled ? "Use a fresh code each time you sign in or turn off two-factor authentication." : "Add a code from your authenticator app to each sign-in.");
@@ -153,22 +156,18 @@ function gauge(name, used, total) {
 function draw(m) {
   text("host", m.hostname);
   text("server-name", m.hostname);
-  text("os", m.os + " · " + m.arch + " · Up " + uptime(m.uptime_seconds));
+  text("os", m.os + " · " + m.arch);
+  text("uptime", uptime(m.uptime_seconds));
+  text("online", "Online");
+  $("online").className = "status good";
   text("sync", (paused ? "Paused at " : "Updated ") + clock(m.timestamp));
   $("sync").className = "";
   text("cpu", m.history?.length ? percent(m.cpu_percent) : "Sampling");
   text("memory", percent(m.mem_percent));
-  const series = m.history || [];
-  for (const [id, field] of [["cpu-line", "cpu"], ["mem-line", "memory"]]) {
-    const line = series.map(point => {
-      const x = 600 - (Date.parse(m.timestamp) - Date.parse(point.timestamp)) / 500;
-      return [x, 200 - 2 * point[field]];
-    }).filter(([x]) => x >= 0);
-    $(id).setAttribute("d", line.length ? "M" + line.join(" L") : "");
-  }
-  text("samples", series.length < 2 ? "Collecting the first samples…" : "Sampled every 5 seconds. The graph starts when the panel starts.");
+  text("mem-size", bytes(m.mem_used_bytes) + " / " + bytes(m.mem_total_bytes));
+  Dashboard.plot(m);
+  $("disk").replaceChildren(gauge("Root disk", m.disk_used_bytes, m.disk_total_bytes));
   $("usage").replaceChildren(
-    gauge("Root disk", m.disk_used_bytes, m.disk_total_bytes),
     gauge("Memory", m.mem_used_bytes, m.mem_total_bytes),
     m.swap_total_bytes ? gauge("Swap", m.swap_used_bytes, m.swap_total_bytes) :
       group("line between", node("strong", "Swap"), node("span", "Not configured"))
@@ -193,6 +192,8 @@ async function refresh() {
     if (!paused) draw(data);
   } catch {
     text("sync", "Update failed. Retrying in 5 seconds.");
+    text("online","No reading");
+    $("online").className = "status bad";
     $("sync").className = "bad";
   } finally {
     reading = false;
@@ -202,22 +203,30 @@ async function refresh() {
 $("pause").onclick = () => {
   paused = !paused;
   text("pause", paused ? "Resume updates" : "Pause updates");
-  if (paused) text("sync", "Updates paused");
+  if (paused) {
+    text("sync", "Updates paused");
+    text("online", "Paused");
+    $("online").className = "status";
+  }
   refresh();
 };
 document.addEventListener("visibilitychange", refresh);
 async function processes() {
+  text("top-processes", "Reading process memory…");
   text("process-state", "Reading process memory…");
   $("process-list").replaceChildren();
   try {
     const { processes } = await api("processes");
+    $("top-processes").replaceChildren(...processes.slice(0,3).map(p =>
+      group("line between", node("span", p.name), node("strong", bytes(p.rss)))));
+    if (!processes.length) text("top-processes", "No readings available.");
     for (const p of processes) {
       const row = node("tr");
       row.append(node("td", p.name), node("td", p.pid), node("td", bytes(p.rss)));
       $("process-list").append(row);
     }
     text("process-state", processes.length ? "Snapshot at " + clock(Date.now()) : "No process memory readings available.");
-  } catch (err) { text("process-state", err.message); }
+  } catch (err) { text("process-state", err.message); text("top-processes", err.message); }
 }
 
 async function serviceAction(name, verb) {
@@ -340,7 +349,11 @@ submit("two-factor", async ({ password, code }) => {
   $("verify").elements.code.focus();
 });
 
-const loaders = { websites: Hosting.open, overview: processes, services: loadServices, firewall: loadFirewall, security: audit };
+const loaders = {
+  overview: () => Promise.all([processes(), statusInfo.hosting && Hosting.overview()]),
+  websites: Hosting.open, databases: Hosting.directory, backups: Hosting.directory,
+  processes, services: loadServices, firewall: loadFirewall, security: audit
+};
 for (const [id, task] of Object.entries({ process: processes, services: loadServices, firewall: loadFirewall, audit })) {
   const button = $(id + "-refresh");
   button.onclick = () => busy(button, task);
@@ -349,8 +362,8 @@ function navigate() {
   if (!statusInfo?.authenticated) return;
   const hash = location.hash.slice(1);
   Hosting.leave();
-  page = Object.hasOwn(loaders, hash) && (hash !== "websites" || statusInfo.hosting)
-    ? hash : (statusInfo.hosting ? "websites" : "overview");
+  page = Object.hasOwn(loaders, hash) && (statusInfo.hosting || !["websites","databases","backups"].includes(hash))
+    ? hash : "overview";
   text("notice", "");
   cancelSetup();
   $("password").reset();
@@ -361,10 +374,12 @@ function navigate() {
     else link.removeAttribute("aria-current");
     $(link.hash.slice(1)).hidden = !active;
   }
-  document.title = document.querySelector("nav [aria-current]").textContent + " · MaxPanel";
+  document.title = document.querySelector("nav [aria-current]").dataset.label + " · MaxPanel";
+  $("content").focus({preventScroll:true});
   window.scrollTo(0, 0);
   refresh();
   loaders[page]().catch(failure);
 }
 window.addEventListener("hashchange", navigate);
+Dashboard.setup();
 init();

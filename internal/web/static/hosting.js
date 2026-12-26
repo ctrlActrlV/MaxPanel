@@ -13,7 +13,7 @@ const Hosting = (() => {
     nginx: "Nginx", php: "PHP-FPM", node: "Node.js and npm", python: "Python and Gunicorn",
     database: "MariaDB or MySQL", certbot: "Certbot", redis: "Redis", docker: "Docker"
   };
-  let catalog, site, dir, section, generation = 0;
+  let catalog, site, dir, section, next, generation = 0;
   const root = () => $("hosting-content");
   const line = (...children) => group("line", ...children);
   const between = (...children) => group("line between", ...children);
@@ -79,24 +79,36 @@ const Hosting = (() => {
   }
   function leave() {
     generation++;
+    closeCreator();
+    text("hosting-job","");
     root().replaceChildren();
     root().inert = false;
     $("hosting-job").hidden = true;
     site = null;
   }
   function progress(msg, error = false) {
-    const banner = $("hosting-job");
+    const banner = $("creator").open ? $("create-error") : $("hosting-job");
     banner.hidden = !msg;
     banner.className = error ? "bad" : "";
     banner.textContent = msg;
+    if (msg && $("creator").open) $("creator").scrollTop = 0;
   }
   async function open() {
     const epoch = ++generation;
+    const target = next;
+    next = null;
     show(hint("Reading websites and installed components…"));
-    catalog = await api("hosting");
+    const data = await api("hosting");
     if (epoch !== generation) return;
+    update(data);
     list();
     if (catalog.job?.running) await monitor(epoch);
+    else if (target?.tab === "new") create();
+    else if (target?.id) {
+      const selected = catalog.sites.find(s => s.id === target.id);
+      if (selected) await manage(selected,target.tab);
+      else progress("This website is no longer available.",true);
+    }
     else if (catalog.job?.error) progress(catalog.job.error, true);
   }
   async function monitor(epoch, previous, tab) {
@@ -110,21 +122,22 @@ const Hosting = (() => {
         await new Promise(resolve => setTimeout(resolve, 900));
         current = await api("hosting");
         if (epoch !== generation) return;
-        catalog = current;
+        update(current);
       } while (current.job.running);
       const job = current.job;
       const selected = current.sites.find(s => s.id === (job.id || previous));
-      if (job.action === "create" && job.error && !selected && root().querySelector(".type-grid")) {
+      if (job.action === "create" && job.error && !selected && $("creator").open) {
         progress(job.error, true);
         return;
       }
+      closeCreator();
       if (selected) await manage(selected, job.action === "create" ? "Site" : tab);
       else if (job.action === "install") modules();
       else list();
       progress(job.error, true);
       if (!job.error) toast(job.action === "create" ? "Website created" : "Changes saved");
     } catch (err) {
-      progress("Unable to follow the change. Refresh websites to check its status.", true);
+      if (epoch === generation) progress("Unable to follow the change. Refresh websites to check its status.", true);
       throw err;
     } finally {
       if (epoch === generation) root().inert = false;
@@ -141,36 +154,116 @@ const Hosting = (() => {
       if (epoch === generation) root().inert = false;
     }
   }
+  function siteRow(s, home) {
+    const title = home ? button(s.domain, () => jump(s.id), "domain") :
+      link(s.domain, (s.tls ? "https://" : "http://") + s.domain);
+    const domain = group("site-name", badge(s.kind), group("",title));
+    if (!home) domain.lastChild.append(node("small", s.aliases.length ? s.aliases.join(", ") : s.id));
+    const version = s.kind === "python" && s.runtime === "python3" ? "3" : s.runtime;
+    const runtime = types[s.kind][0] + (version && s.kind !== "wordpress" && version !== "system" ? " " + version : "");
+    const protocol = node("span", s.tls ? "HTTPS" : "HTTP", "protocol");
+    protocol.prepend(icon(s.tls ? "lock" : "globe"));
+    const control = button("Manage", () => home ? jump(s.id) : manage(s), "manage");
+    control.append(icon("right"));
+    control.title = "Manage " + s.domain;
+    return group("site-row", domain, node("span", runtime),
+      node("span", s.paused ? "Paused" : "Enabled", s.paused ? "status" : "status good"),
+      protocol, control);
+  }
+  function tableHead() {
+    return group("site-row site-head", ...["Domain","Runtime","Status","Connection",""].map(n => node("span", n)));
+  }
+  function empty() {
+    return group("empty", node("h2", "Host your first website"),
+      hint("Choose a domain and a site type. MaxPanel sets up Nginx, a Linux account and the software your site needs."),
+      hint("Point the domain’s A record to this server. You can upload files before DNS is ready."));
+  }
   function list() {
     site = null;
     progress("");
-    const heading = between(node("h1", "Websites"), line(button("Components", modules), button("Add website", create, "primary")));
+    const add = button("Add website", create, "primary");
+    add.prepend(icon("plus"));
+    const heading = between(node("h1","Websites"), line(button("Components", modules),add));
     if (!catalog.sites.length) {
-      show(heading, group("empty", node("h2", "Host your first website"),
-        hint("Choose a domain and a site type. MaxPanel will set up Nginx, a separate Linux user and the software the site needs."),
-        hint("Point the domain’s A record to this server. You can upload your files before DNS is ready.")));
+      show(heading, empty());
       return;
     }
     const search = field("Find a website", "find", "", "search", false);
+    const state = select("Status", "status", [["","All statuses"],["enabled","Enabled"],["paused","Paused"]]);
     const count = node("span", "", "minor");
     const table = group("site-table");
-    const render = () => {
+    function render() {
       const q = search.querySelector("input").value.toLowerCase().trim();
-      const rows = catalog.sites.filter(s => [s.domain, ...s.aliases].some(n => n.includes(q)));
+      const status = state.querySelector("select").value;
+      const rows = catalog.sites.filter(s => (!status || status === (s.paused ? "paused" : "enabled")) &&
+        [s.domain,...s.aliases].some(n => n.includes(q)));
       count.textContent = rows.length + (rows.length === 1 ? " website" : " websites");
-      table.replaceChildren(group("site-row site-head", ...["Domain", "Hosting", "Serving", "Protocol", ""].map(n => node("span", n))));
-      for (const s of rows) {
-        const url = (s.tls ? "https://" : "http://") + s.domain;
-        const title = group("", link(s.domain, url), node("small", s.aliases.length ? s.aliases.join(", ") : s.id));
-        table.append(group("site-row", title, node("span", types[s.kind][0]),
-          node("span", s.paused ? "Paused" : "Enabled", s.paused ? "warn" : "good"),
-          node("span", s.tls ? "HTTPS" : "HTTP"), button("Manage", () => manage(s))));
-      }
-      if (!rows.length) table.append(hint("No websites match. Try the domain or an alias."));
-    };
-    search.oninput = render;
+      table.replaceChildren(tableHead(), ...rows.map(s => siteRow(s,false)));
+      if (!rows.length) table.append(hint("No matches. Try a different domain, alias or status."));
+    }
+    search.oninput = state.onchange = render;
     render();
-    show(heading, between(search, line(count, button("Refresh", open))), table);
+    const filters = between(group("line filters",search,state),line(count,button("Refresh",open)));
+    show(heading, group("site-list",filters,table));
+  }
+  function badge(kind) {
+    return group("runtime " + kind, icon(kind));
+  }
+  function update(data) {
+    catalog = data;
+    text("site-count", data.sites.length);
+    text("total-sites", data.sites.length);
+    $("activity").classList.toggle("attention", !!(data.job?.running || data.job?.error));
+  }
+  function jump(id, tab = "Site") {
+    next = {id,tab};
+    if (page === "websites") navigate();
+    else location.hash = "websites";
+  }
+  async function search() {
+    return catalog?.sites || (await api("hosting")).sites;
+  }
+  async function overview() {
+    const epoch = generation;
+    const recent = $("recent-sites");
+    recent.replaceChildren(hint("Reading websites…"));
+    try {
+      do {
+        const data = await api("hosting");
+        if (epoch !== generation) return;
+        update(data);
+        recent.replaceChildren();
+        if (data.job?.running || data.job?.error) {
+          recent.append(node("p",data.job.error || data.job.step + "…",data.job.error ? "bad" : "site-note"));
+        }
+        if (data.sites.length) recent.append(tableHead(),...data.sites.slice(0,5).map(s => siteRow(s,true)));
+        else if (!data.job?.running) recent.append(empty());
+        if (!data.job?.running) break;
+        await new Promise(resolve => setTimeout(resolve,2500));
+      } while (epoch === generation);
+    } catch (err) {
+      if (epoch === generation) recent.replaceChildren(hint("Could not read websites. " + err.message), button("Retry", overview));
+    }
+  }
+  async function directory() {
+    const epoch = generation;
+    const box = $(page);
+    const db = page === "databases";
+    const title = node("h1",db ? "Databases" : "Backups");
+    box.replaceChildren(title,hint("Reading websites…"));
+    const data = await api("hosting");
+    if (epoch !== generation) return;
+    update(data);
+    const rows = group("rows directory");
+    for (const s of data.sites) {
+      const label = db ? s.database ? "Manage database" : "Set up database" : "Manage backups";
+      rows.append(between(group("line",badge(s.kind),group("unit", node("strong",s.domain),
+        hint(db ? s.database ? s.id + " · localhost" : "No database" : types[s.kind][0]))),
+        button(label, () => jump(s.id, db ? "Database" : "Backups"))));
+    }
+    box.replaceChildren(between(title,button("Refresh", directory)));
+    if (!data.sites.length) box.append(hint("Add a website to manage its " + (db ? "database." : "backups.")), button("Add website", () => jump(null,"new"), "primary"));
+    else box.append(rows);
   }
   function modules() {
     const rows = group("rows");
@@ -237,15 +330,47 @@ const Hosting = (() => {
       const label = node("label", null, "type-choice");
       const span = node("span");
       span.append(node("strong",title),desc);
-      label.append(radio,span);grid.append(label);
+      label.append(radio,badge(kind),span);grid.append(label);
     }
     choose("static");
     const f = form("Create website", async data => {
       const payload = { ...data, aliases:aliases(data.aliases), port:Number(data.port || 0), database:!!data.database, tls:!!data.tls };
-      await run("create", payload);
+      const creator = $("creator");
+      creator.setAttribute("aria-busy","true");
+      f.inert = true;
+      try { await run("create", payload); }
+      finally {
+        if (creator.contains(f)) {
+          creator.removeAttribute("aria-busy");
+          f.inert = false;
+        }
+      }
     }, choices, group("form-pair", field("Primary domain","domain"),field("Aliases, separated by commas","aliases","","text",false)),
       extras, ssl, email, hint("Creating a website installs missing packages from APT and adds a dedicated Linux account. WordPress downloads from wordpress.org."));
-    show(between(node("h1","Add website"),button("Cancel",list)),f);
+    const creator = $("creator");
+    const title = node("h2","Add website");
+    title.id = "create-title";
+    const cancel = button("Cancel",() => {
+      if (!creator.hasAttribute("aria-busy")) closeCreator();
+    });
+    const error = node("p");
+    error.id = "create-error";
+    error.setAttribute("role","status");
+    f.elements.domain.placeholder = "blog.example.com";
+    f.elements.domain.autofocus = true;
+    creator.replaceChildren(between(title,cancel),error,f);
+    creator.oncancel = e => {
+      e.preventDefault();
+      if (!creator.hasAttribute("aria-busy")) closeCreator();
+    };
+    creator.showModal();
+    creator.scrollTop = 0;
+  }
+  function closeCreator() {
+    const creator = $("creator");
+    if (creator.open) creator.close();
+    creator.removeAttribute("aria-busy");
+    creator.replaceChildren();
   }
   function siteAPI(route, params = {}) {
     return "hosting/" + route + "?" + new URLSearchParams({ id:site.id, ...params });
@@ -267,16 +392,19 @@ const Hosting = (() => {
     progress("");
     const tabs = group("choose");
     const body = group("");
+    const symbols = {Site:"overview",Files:"folder",Domains:"globe",Database:"database",Backups:"backup",Logs:"processes"};
     const actions = {Site:summary,Files:files,Domains:domains,Database:database,Backups:backups,Logs:logs};
     if (site.kind === "proxy") delete actions.Files;
     for (const name of Object.keys(actions)) {
       const b = button(name, () => manage(selected,name));
+      b.prepend(icon(symbols[name]));
       b.setAttribute("aria-pressed",String(name===tab));
       tabs.append(b);
     }
     const url = (site.tls ? "https://" : "http://") + site.domain;
-    show(between(group("",node("h1",site.domain),hint(types[site.kind][0]+" · "+(site.paused ? "Paused" : "Enabled")+" · "+site.id)),
+    show(between(group("site-name",badge(site.kind), group("",node("h1",site.domain),hint(types[site.kind][0]+" · "+(site.paused ? "Paused" : "Enabled")+" · "+site.id))),
       line(link("Visit website",url),button("All websites",list))),tabs,body);
+    if (!root().inert) tabs.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
     body.append(hint("Loading website details…"));
     const data = await api(siteAPI("details"));
     if (site?.id !== selected.id || section !== tab) return;
@@ -450,12 +578,14 @@ const Hosting = (() => {
             await api(fileAPI("remove",path),"POST");await browse();
           }
         },"danger"));
-        entries.append(between(group("unit",node("code",item.name),hint(item.directory?"Folder":bytes(item.size))),controls));
+        const name = node("code",item.name);
+        if (item.directory) name.prepend(icon("folder"));
+        entries.append(between(group("unit",name,hint(item.directory?"Folder":bytes(item.size))),controls));
       }
       if(!data.items.length)entries.append(hint("This folder is empty. Upload a file to get started."));
       if(data.limited)entries.append(hint("Showing the first 2,000 directory entries."));
     }
     await browse();
   }
-  return { open, leave };
+  return { open, leave, overview, directory, jump, search, job: () => catalog?.job };
 })();
