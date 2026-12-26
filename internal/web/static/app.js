@@ -49,7 +49,7 @@ function toast(message) {
 }
 function failure(err) {
   const msg = err.name === "TimeoutError" ? "Request timed out. Refresh before retrying." : err.message;
-  const id = $("app").hidden ? "auth-error" : $("creator").open ? "create-error" : "notice";
+  const id = $("app").hidden ? "auth-error" : "notice";
   text(id, msg);
   $(id).scrollIntoView({ block: "nearest" });
 }
@@ -73,20 +73,17 @@ function submit(id, handler) {
     busy(form.querySelector("button:not([type=button])"), () => handler(Object.fromEntries(new FormData(form))));
   };
 }
-function promptAction(title, detail, label, logs) {
+function promptAction(title, detail, label) {
   const d = $("dialog");
   d.returnValue = "";
   text("title", title);
   text("detail", detail);
-  $("logs").hidden = logs == null;
-  text("logs", logs || "");
   $("confirm").hidden = !label;
   text("confirm", label || "");
   text("cancel", label ? "Cancel" : "Close");
   d.showModal();
   return new Promise(resolve => {
     d.onclose = () => {
-      text("logs", "");
       resolve(d.returnValue === "ok");
     };
   });
@@ -115,7 +112,7 @@ async function init() {
     }
     const setup = statusInfo.needs_setup;
     text("welcome", setup ? "Create your administrator" : "Sign in to MaxPanel");
-    text("intro", setup ? "Choose a username and a password of at least 12 characters." : "");
+    text("intro", setup ? "Choose a username and a password of at least 12 characters. Save both in your password manager." : "");
     text("submit", setup ? "Create account" : "Sign in");
     $("token-label").hidden = !setup;
     login.elements.token.required = setup;
@@ -138,6 +135,8 @@ submit("signin", async ({ token, username, password, code }) => {
   await init();
 });
 $("logout").onclick = () => busy($("logout"), async () => {
+  if (!canLeave()) return;
+  Hosting.discard();
   await api("logout", "POST");
   location.reload();
 });
@@ -236,9 +235,17 @@ async function serviceAction(name, verb) {
   toast(label + " completed for " + name);
   await loadServices();
 }
-async function showLogs(name) {
-  const result = await api("services/logs?lines=100&name=" + encodeURIComponent(name));
-  await promptAction(name, "Last 100 journal entries", null, result.logs || "No recent entries.");
+async function serviceLogs() {
+  const name = route[1];
+  text("journal-name", name || "Service logs");
+  document.title = (name || "Service") + " logs · MaxPanel";
+  text("logs", "Reading journal…");
+  try {
+    const data = await api("services/logs?lines=100&name=" + encodeURIComponent(name));
+    if (page === "journal" && route[1] === name) text("logs", data.logs || "No recent entries. Check the service status or refresh after the next request.");
+  } catch (err) {
+    if (page === "journal" && route[1] === name) text("logs", "Unable to read the journal. " + err.message + " Return to Services or refresh the logs.");
+  }
 }
 function renderServices() {
   const query = $("search").value.trim().toLowerCase();
@@ -247,7 +254,7 @@ function renderServices() {
   text("service-count", filtered.length ? filtered.length + " of " + services.length + " services" : "No matches. Try a different name or state.");
   $("service-list").replaceChildren(...filtered.map(s => {
     const active = s.active === "active";
-    const buttons = group("line actions", action("Logs", () => showLogs(s.name)));
+    const buttons = group("line actions", action("Logs", () => go("services/" + encodeURIComponent(s.name))));
     if (!s.protected) {
       for (const verb of active ? ["Reload", "Restart", "Stop"] : ["Start"]) {
         buttons.append(action(verb, () => serviceAction(s.name, verb.toLowerCase()), verb === "Stop" ? "danger" : ""));
@@ -270,7 +277,7 @@ async function loadServices() {
 $("search").oninput = $("state").onchange = renderServices;
 
 async function deleteRule(rule) {
-  if (!await promptAction("Delete this rule?", rule.raw, "Delete rule")) return;
+  if (!await promptAction("Delete this rule?", rule.raw + ". Removing this rule can change which clients can connect immediately.", "Delete rule")) return;
   await api("firewall/rule?" + new URLSearchParams({ number: rule.number, rule: rule.raw }), "DELETE");
   await loadFirewall();
 }
@@ -306,7 +313,7 @@ $("toggle").onclick = () => busy($("toggle"), async () => {
   await loadFirewall();
 });
 submit("rule", async ({ action, port, proto }) => {
-  if (!await promptAction("Add firewall rule?", action + " inbound traffic on port " + port + " (" + proto + ") from any address.", "Add rule")) return;
+  if (!await promptAction("Add firewall rule?", action + " inbound traffic on port " + port + " (" + (proto === "any" ? "TCP and UDP" : proto.toUpperCase()) + ") from any address. " + (firewall.active ? "This may immediately change access to a running service." : "Takes effect when UFW is enabled."), "Add rule")) return;
   await api("firewall/rule", "POST", { action, port: Number(port), proto });
   $("rule").reset();
   toast("Rule submitted");
@@ -314,6 +321,9 @@ submit("rule", async ({ action, port, proto }) => {
 });
 
 async function audit() {
+  const jobBox = $("activity-job");
+  jobBox.hidden = true;
+  if (statusInfo.hosting) Hosting.activity(jobBox);
   text("audit", "Reading account activity…");
   try {
     const data = await api("audit");
@@ -341,7 +351,9 @@ submit("password", body => change("password", body));
 submit("verify", body => change("totp/enable", body));
 submit("two-factor", async ({ password, code }) => {
   if (statusInfo.totp_enabled) return change("totp/disable", { password, code });
+  const turn = navigation;
   const data = await api("security/totp/init", "POST", { password });
+  if (turn !== navigation) return;
   $("two-factor").reset();
   $("two-factor").hidden = true;
   text("secret", data.secret);
@@ -352,33 +364,76 @@ submit("two-factor", async ({ password, code }) => {
 const loaders = {
   overview: () => Promise.all([processes(), statusInfo.hosting && Hosting.overview()]),
   websites: Hosting.open, databases: Hosting.directory, backups: Hosting.directory,
-  processes, services: loadServices, firewall: loadFirewall, security: audit
+  processes, services: loadServices, journal: serviceLogs, firewall: loadFirewall, history: audit, security: async () => {}
 };
-for (const [id, task] of Object.entries({ process: processes, services: loadServices, firewall: loadFirewall, audit })) {
+for (const [id, task] of Object.entries({ process: processes, services: loadServices, journal: serviceLogs, firewall: loadFirewall, audit })) {
   const button = $(id + "-refresh");
   button.onclick = () => busy(button, task);
 }
-function navigate() {
+// Keep list filters and scroll positions only in this tab's memory.
+let route = [], currentHash, navigation = 0;
+const positions = new Map();
+history.scrollRestoration = "manual";
+function canLeave() {
+  return !Hosting.dirty() || window.confirm("Discard unsaved file changes?");
+}
+window.addEventListener("beforeunload", event => {
+  if (!Hosting.dirty()) return;
+  event.preventDefault();
+  event.returnValue = true;
+});
+function go(path, replace = false) {
+  if (replace) {
+    history.replaceState(null, "", "#" + path);
+    navigate();
+  } else if (location.hash !== "#" + path) location.hash = path;
+}
+async function navigate() {
   if (!statusInfo?.authenticated) return;
-  const hash = location.hash.slice(1);
+  if (!canLeave()) {
+    history.replaceState(null, "", currentHash || location.pathname);
+    return;
+  }
+  const turn = ++navigation;
+  if (currentHash !== undefined) {
+    if (positions.size >= 120) positions.delete(positions.keys().next().value);
+    positions.set(currentHash, window.scrollY);
+  }
+  currentHash = location.hash;
+  try { route = currentHash.slice(1).split("/").map(decodeURIComponent); }
+  catch { route = [currentHash.startsWith("#websites/") ? "websites" : "overview","invalid"]; }
   Hosting.leave();
-  page = Object.hasOwn(loaders, hash) && (statusInfo.hosting || !["websites","databases","backups"].includes(hash))
-    ? hash : "overview";
+  let tab = route[0];
+  const activity = tab === "activity";
+  if (activity) tab = "security";
+  const links = [...document.querySelectorAll("nav a")];
+  const selected = links.find(a => !a.hidden && a.hash === "#" + tab) || links[0];
+  tab = selected.hash.slice(1);
+  page = activity ? "history" : tab === "services" && route[1] ? "journal" : tab;
   text("notice", "");
+  text("logs", "");
   cancelSetup();
   $("password").reset();
   $("two-factor").reset();
-  for (const link of document.querySelectorAll("nav a")) {
-    const active = link.hash === "#" + page;
-    if (active) link.setAttribute("aria-current", "page");
+  for (const link of links) {
+    if (link === selected) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
-    $(link.hash.slice(1)).hidden = !active;
   }
-  document.title = document.querySelector("nav [aria-current]").dataset.label + " · MaxPanel";
+  for (const view of document.querySelectorAll("#content > section")) view.hidden = view.id !== page;
+  document.title = (activity ? "Recent activity" : selected.dataset.label) + " · MaxPanel";
   $("content").focus({preventScroll:true});
   window.scrollTo(0, 0);
   refresh();
-  loaders[page]().catch(failure);
+  const y = positions.get(currentHash);
+  try {
+    await loaders[page]();
+    if (turn === navigation && y && !window.scrollY && !document.querySelector('[aria-invalid=true]')) window.scrollTo(0, y);
+  } catch (err) {
+    if (turn !== navigation) return;
+    failure(err);
+    $("notice").append(" ", action("Retry", navigate));
+    if (page === "websites") $("notice").append(" ", action("All websites", () => go("websites")));
+  }
 }
 window.addEventListener("hashchange", navigate);
 Dashboard.setup();

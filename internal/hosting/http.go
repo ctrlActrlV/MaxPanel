@@ -17,11 +17,13 @@ func attachment(w http.ResponseWriter, name string) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 }
 func (m *Manager) Overview() (any, error) {
+	// Never report completion alongside a catalog read before the site was saved.
+	job := m.Status()
 	sites, err := m.sites()
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"enabled": true, "sites": sites, "job": m.Status(), "modules": modules(), "php": phpVersions(), "node": nodeVersions(), "node_releases": nodeReleases(), "php_releases": phpReleases(), "panel_port": m.panel}, nil
+	return map[string]any{"enabled": true, "sites": sites, "job": job, "modules": modules(), "php": phpVersions(), "node": nodeVersions(), "node_releases": nodeReleases(), "php_releases": phpReleases(), "panel_port": m.panel}, nil
 }
 func (m *Manager) Access(w http.ResponseWriter, r *http.Request) (any, error) {
 	end, err := m.begin()

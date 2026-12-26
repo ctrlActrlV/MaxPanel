@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ctrlActrlV/MaxPanel/releases/tag/v0.4.0">Get v0.4.0</a> ·
+  <a href="https://github.com/ctrlActrlV/MaxPanel/releases/tag/v0.5.0">Get v0.5.0</a> ·
   <a href="INSTALL.md">Installation</a> ·
   <a href="HOSTING.md">Hosting guide</a> ·
   <a href="SECURITY.md">Security</a> ·
@@ -23,28 +23,28 @@ The dashboard runs from one Go binary. It needs no separate panel database, Dock
 > [!IMPORTANT]
 > MaxPanel is for **one administrator managing trusted websites**. The panel runs as root. Use a dedicated management hostname and restrict TCP **8443** to your IP or a private network before installing. Keep SSH access available.
 
-**[MaxPanel v0.4.0](CHANGELOG.md#v040)** opens on the V1 dashboard. Check resource usage, add a website or jump to a database or backup. Press **Ctrl K** or **Command K** to search for a domain, alias or tool.
+**[What’s new in v0.5.0](CHANGELOG.md#v050)** · [Install in one command](#install-in-one-command) · [Upgrade](INSTALL.md#upgrading-to-v050) · [Create a website](#publish-your-first-website)
 
-[Install in one command](#install-in-one-command) · [Upgrade an existing server](INSTALL.md#upgrading-to-v040) · [Light theme](docs/overview-light.png) · [Mobile view](docs/mobile.png)
+Search by domain or alias with **Ctrl K** or **Command K**. Select **Manage** to open a website. You can bookmark its files, database, backups or logs and use Back to return to your filtered list.
 
-![MaxPanel V1 dashboard with CPU and memory history, disk usage and website controls](docs/overview.png)
+![Websites in MaxPanel v0.5.0 with six hosting types, search, status filters and Manage controls](docs/websites.png)
 
 ## Install in one command
 
 Start with a fresh systemd server, working APT sources, `curl`, CA certificates and `sudo`. MaxPanel builds are available for AMD64, ARM64, ARMv7 and ARMv6. Website packages vary by OS and CPU.
 
-Run this command over SSH to install **MaxPanel v0.4.0**. If you are already root, replace `sudo bash` with `bash`.
+Run this command over SSH to install **MaxPanel v0.5.0**. If you are already root, replace `sudo bash` with `bash`.
 
 ```sh
-(f=$(mktemp /tmp/maxpanel.XXXXXXXX) && trap 'rm -f -- "$f"' EXIT && curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize 262144 https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.4.0/install.sh -o "$f" && echo "4b30b60585fd2b611a94d9700dd3c238a4b5221966bdf94c1da47572f429ad0f  $f" | sha256sum -c --status - && sudo bash "$f")
+(f=$(mktemp /tmp/maxpanel.XXXXXXXX) && trap 'rm -f -- "$f"' EXIT && curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize 262144 https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.5.0/install.sh -o "$f" && echo "7c44c0764c5e54a431473d1f338b2f6394a22ee984b26bcea57bc4d2f4bfe59e  $f" | sha256sum -c --status - && sudo bash "$f")
 ```
 
-The command checks the installer’s SHA-256 before running it with `sudo`. The installer selects the binary for your CPU, checks its digest and enables MaxPanel and Nginx. You can also [inspect the installer](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.4.0/install.sh) and [review the build attestations](https://github.com/ctrlActrlV/MaxPanel/attestations).
+The command checks the installer’s SHA-256 before running it with `sudo`. The installer selects the binary for your CPU, checks its digest and enables MaxPanel and Nginx. You can also [inspect the installer](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.5.0/install.sh) and [review the build attestations](https://github.com/ctrlActrlV/MaxPanel/attestations).
 
-For an offline installation, download the [universal installer](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.4.0/maxpanel-v0.4.0.run) and compare its SHA-256 against the [checksums](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.4.0/SHA256SUMS.txt). Run the installer from its directory.
+For an offline installation, download the [universal installer](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.5.0/maxpanel-v0.5.0.run) and compare its SHA-256 against the [checksums](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.5.0/SHA256SUMS.txt). Run the installer from its directory.
 
 ```sh
-sudo bash maxpanel-v0.4.0.run
+sudo bash maxpanel-v0.5.0.run
 ```
 
 The offline installer defers Nginx until the first site. See [installation options](INSTALL.md) for a custom port, a loopback-only listener, SSH tunneling and upgrades.
@@ -58,12 +58,27 @@ The offline installer defers Nginx until the first site. See [installation optio
 
 ## Publish your first website
 
-![MaxPanel Add website screen with the six hosting choices, domain fields, database and certificate options](docs/add-website.png)
+1. Open **Websites → Add website**. Choose **PHP** for a PHP project or **Static HTML** for plain HTML, CSS and JavaScript.
+2. Enter one primary domain, such as `shop.example.com`. A subdomain works on its own. Use **Add another domain** only if a second address should open the same website. Enter the full name, such as `store.example.com`.
+3. Review the runtime, packages, database and HTTPS choices. Select **Create website**. You can set up the site before DNS is ready.
+4. Open **Files** and replace the starter `index.php` or `index.html`. For a ZIP deployment, put the entry file at the archive root, upload the ZIP, select **Extract** and remove the archive afterward.
+5. At your DNS provider, point each A record to the server’s public IPv4 address. Allow inbound TCP ports **80** and **443**. When all addresses point to this server, open **Domains → Enable HTTPS**. If issuance fails, correct DNS or reachability and retry on the saved website.
 
-1. Point your domain’s DNS A record to the server’s public IPv4 address. Do the same for each alias. Allow inbound TCP ports **80** and **443** for public websites.
-2. Choose **Websites → Add website → Static HTML**. Enter your domain without a scheme or path. Add any aliases, then select **Create website**.
-3. Open **Manage → Files** and replace `index.html` with your page. You can also upload a ZIP with the entry file at its root, select **Extract** and remove the archive afterward.
-4. When all names resolve to the server, choose **Domains → Enable HTTPS**. Enter a contact email and check that the site loads over HTTPS.
+![PHP setup with one subdomain, a PHP version selector and a summary of packages, database and HTTPS](docs/add-website.png)
+
+<details>
+<summary>See the website picker, domain validation and phone layout</summary>
+
+![Website type selection for static HTML, WordPress, PHP, Node.js, Python and reverse proxies](docs/website-types.png)
+
+![An incomplete extra address highlighted beside a valid primary domain](docs/domain-error.png)
+
+<p align="center">
+  <img src="docs/phone-types.png" width="285" alt="Website types on a narrow phone screen">
+  <img src="docs/phone-php.png" width="285" alt="PHP setup and the installation summary in the light theme">
+</p>
+
+</details>
 
 ### Choose a hosting type
 
@@ -84,7 +99,7 @@ The [hosting guide](HOSTING.md) covers aliases, runtime changes, databases, appl
 
 Start with static sites or a small proxy. The panel’s systemd unit limits it to 64 MiB and half of one CPU core. The operating system, databases and hosted applications consume additional memory. Check **Overview** before adding services.
 
-In a two-minute test of the v0.4.0 candidate, a 512 MiB Debian container with swap disabled served 3,596 requests across six small sample sites. The panel itself peaked at 16.9 MiB of resident memory during traffic. The container used preinstalled packages and a tuned database. Your capacity depends on application traffic, databases and plugins. ARM checks used emulation.
+In a ten-minute test, a 512 MiB Debian container with swap disabled served 14,550 successful requests across six small sample sites while performing ten WordPress backups and database updates. The panel peaked at 20.8 MiB of resident memory during traffic. The container reached its memory limit including file cache, with no out-of-memory kills. It shared the host kernel and used a service fixture. Actual capacity depends on traffic, plugins and database size. [Test setup](tests/README.md)
 
 ## Maintenance
 

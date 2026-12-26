@@ -1,7 +1,7 @@
 #!/bin/bash
 # Cloud-init user data for a disposable Debian guest without external networking.
 set -euo pipefail
-exec >/dev/ttyS0 2>&1
+exec >/dev/console 2>&1
 trap 'echo "MPGUEST exit=$?"; systemctl --no-block poweroff' EXIT
 echo "MPGUEST boot"
 grep -E '^(MemTotal|MemAvailable|SwapTotal)' /proc/meminfo
@@ -9,6 +9,11 @@ mkdir -p /mnt/seed
 mount -o ro /dev/disk/by-label/cidata /mnt/seed
 # Guest-only, use the Debian packages copied onto the read-only NoCloud disk.
 test -f /mnt/seed/pkgs/Packages
+arch=$(dpkg --print-architecture)
+if [[ -f /mnt/seed/architecture ]]; then
+  [[ $arch == "$(cat /mnt/seed/architecture)" ]]
+fi
+echo "MPGUEST architecture $arch $(uname -m)"
 mkdir /tmp/original-sources
 for f in /etc/apt/sources.list /etc/apt/sources.list.d/*; do
   if [[ -f $f ]]; then mv "$f" /tmp/original-sources/; fi
@@ -153,18 +158,44 @@ if any(Path("/mnt/seed/pkgs").glob("ufw_*.deb")):
     assert request("firewall/toggle",dict(enable=False))["ok"]
     assert not request("firewall")["active"]
     print("MPGUEST real UFW enable, management port protection, add, remove and disable PASS",flush=True)
+if Path("/mnt/seed/guest_acme.py").exists():
+    import sys
+    sys.path.insert(0, "/mnt/seed")
+    import guest_acme
+    guest_acme.exercise(job)
 print("MPGUEST hosting RSS bytes",request("metrics")["panel_rss"],flush=True)
-if any(Path("/mnt/seed/pkgs").glob("php8.2-fpm_*.deb")):
-    print("MPGUEST adding local PHP runtime",flush=True)
-    with open("/tmp/php-install.log", "wb") as log:
-        result=subprocess.run(["apt-get","install","-y","--no-install-recommends","php8.2-fpm"],
-                              env={**os.environ,"DEBIAN_FRONTEND":"noninteractive"},
-                              stdout=log, stderr=subprocess.STDOUT)
-    if result.returncode:
-        subprocess.run(["tail","-15","/tmp/php-install.log"])
-        raise RuntimeError("PHP package setup failed")
+cold_db = Path("/mnt/seed/cold-db").exists()
+if cold_db or any(Path("/mnt/seed/pkgs").glob("php8.2-fpm_*.deb")):
+    if cold_db:
+        for module in ("php", "database"):
+            assert not request("hosting")["modules"][module]
+            job(dict(action="install", module=module))
+            assert request("hosting")["modules"][module]
+        settings = subprocess.check_output(["mariadb", "-Nse",
+            "SELECT @@innodb_buffer_pool_size,@@key_buffer_size,@@max_connections,@@performance_schema"])
+        assert settings.split() == [b"33554432", b"4194304", b"20", b"0"], settings
+        print("MPGUEST cold PHP and MariaDB with low-memory defaults PASS", flush=True)
+    else:
+        print("MPGUEST adding local PHP runtime",flush=True)
+        with open("/tmp/php-install.log", "wb") as log:
+            result=subprocess.run(["apt-get","install","-y","--no-install-recommends","php8.2-fpm"],
+                                  env={**os.environ,"DEBIAN_FRONTEND":"noninteractive"},
+                                  stdout=log, stderr=subprocess.STDOUT)
+        if result.returncode:
+            subprocess.run(["tail","-15","/tmp/php-install.log"])
+            raise RuntimeError("PHP package setup failed")
     php_domain="php.example.test"
-    php_id=job(dict(action="create",domain=php_domain,kind="php",runtime="8.2"))
+    php_id=job(dict(action="create",domain=php_domain,kind="php",database=cold_db,runtime="" if cold_db else "8.2"))
+    if cold_db:
+        def sql(query):
+            return subprocess.check_output(["mariadb","-N",php_id,"-e",query]).strip()
+        sql("CREATE TABLE sample (n int); INSERT INTO sample VALUES (512)")
+        job(dict(action="backup",id=php_id))
+        snapshot=request("hosting/details?id="+php_id)["backups"][0]
+        sql("UPDATE sample SET n=0")
+        job(dict(action="restore",id=php_id,backup=snapshot,confirm=php_domain))
+        assert sql("SELECT n FROM sample")==b"512"
+        print("MPGUEST PHP site database backup and restore PASS",flush=True)
     req=urllib.request.Request("https://127.0.0.1:8443/api/hosting/files?action=upload&path=index.php&replace=yes&id="+php_id,
                                b"<?php echo 'Live PHP '.PHP_MAJOR_VERSION;",headers={"X-Requested-With":"maxpanel"})
     assert json.load(opener.open(req))["ok"]

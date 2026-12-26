@@ -255,3 +255,33 @@ func TestCatalogValidation(t *testing.T) {
 		t.Fatal("accepted malformed key")
 	}
 }
+
+func TestJobField(t *testing.T) {
+	m := manager(t)
+	if err := m.save(Site{ID: "mp000000000001", Domain: "other.example", Kind: "static"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		domain  string
+		aliases []string
+		field   string
+		index   int
+	}{
+		{"single", nil, "domain", -1},
+		{"shop.example.com", []string{"mxpanel"}, "aliases", 0},
+		{"shop.example.com", []string{"ok.example.com", "OTHER.example"}, "aliases", 1},
+		{"shop.example.com", []string{"shop.example.com."}, "aliases", 0},
+		{"shop.example.com", []string{"https://private:secret@shop.example.com"}, "aliases", 0},
+	} {
+		_, err := m.plan(Request{Kind: "php", Domain: tc.domain, Aliases: tc.aliases})
+		if err == nil {
+			t.Fatal("expected invalid address")
+		}
+		var j Job
+		j.fail(errors.Join(err))
+		if j.Error != err.Error() || strings.Contains(j.Error, "secret") || j.Field != tc.field ||
+			(tc.index < 0 && j.Index != nil) || (tc.index >= 0 && (j.Index == nil || *j.Index != tc.index)) {
+			t.Fatalf("unexpected job: %+v", j)
+		}
+	}
+}

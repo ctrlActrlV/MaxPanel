@@ -201,7 +201,7 @@ func (m *Manager) prepare(s *Site) error {
 		}
 		if s.Runtime != "" && !slices.Contains(versions, s.Runtime) {
 			if err := m.installPHP(s.Runtime); err != nil {
-				return err
+				return invalid("runtime", err)
 			}
 			versions = phpVersions()
 		}
@@ -212,7 +212,7 @@ func (m *Manager) prepare(s *Site) error {
 			s.Runtime = versions[0]
 		}
 		if !slices.Contains(versions, s.Runtime) {
-			return errors.New("selected PHP-FPM version is not installed")
+			return invalid("runtime", errors.New("selected PHP-FPM version is not installed"))
 		}
 		if s.Kind == "wordpress" {
 			packages := []string{}
@@ -240,7 +240,7 @@ func (m *Manager) prepare(s *Site) error {
 		if s.Kind == "node" && s.Runtime != "" && s.Runtime != "system" {
 			if !slices.Contains(nodeVersions(), s.Runtime) {
 				if err := m.installNode(*s); err != nil {
-					return err
+					return invalid("runtime", err)
 				}
 			}
 		} else if err := m.ensure(s.Kind); err != nil {

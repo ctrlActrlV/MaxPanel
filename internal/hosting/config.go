@@ -265,7 +265,7 @@ func removeRuntime(s Site) error {
 }
 func (m *Manager) certificate(s *Site, email string) error {
 	if !validEmail(email) {
-		return errors.New("provide a contact email")
+		return invalid("email", errors.New("provide a contact email"))
 	}
 	if err := m.ensure("certbot"); err != nil {
 		return err
