@@ -51,6 +51,8 @@ Create a website backup before deploying changes. Backups are stored in /var/lib
 
 **Restore** restores the content and imports the saved database tables for that site. It creates a recovery backup first. It does not revert runtime settings, aliases, passwords, certificates or tables absent from the dump. Verify application credentials after a database password change. A failed SQL import can require manual cleanup of objects the import added. The panel backup command saves site metadata and database credentials separately from website backups.
 
+On v0.3.3, an active Node.js or Python app must start listening before the restore discards the previous files. If startup, PHP reload or database import fails, MaxPanel attempts to recover the previous files and reimport the tables from the automatic backup. A paused app stays stopped until you resume it. Verify the site and database after any failure, especially if the log also reports a recovery error. Keep an independent copy of important data.
+
 **Delete website** requires the exact domain and creates a final local backup. It removes the managed configuration, account, files and attached database. Keep the site ID to find the remaining archive on disk. For migration or a deleted site, create a replacement, restore files to its web root under its new account, import SQL into the new database and update credentials. Monitor disk usage and remove expired backups. Panel removal keeps served websites. Purging the panel removes retained backups and is refused while a site remains registered.
 
 ## Running on 512 MiB

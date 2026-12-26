@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ctrlActrlV/MaxPanel/releases/tag/v0.3.2">Get v0.3.2</a> ·
+  <a href="https://github.com/ctrlActrlV/MaxPanel/releases/tag/v0.3.3">Get v0.3.3</a> ·
   <a href="INSTALL.md">Installation</a> ·
   <a href="HOSTING.md">Hosting guide</a> ·
   <a href="SECURITY.md">Security</a> ·
@@ -23,22 +23,24 @@ The dashboard runs from one Go binary. It needs no separate panel database, Dock
 > [!IMPORTANT]
 > MaxPanel is for **one administrator managing trusted websites**. The panel runs as root. Use a dedicated management hostname and restrict TCP **8443** to your IP or a private network before installing. Keep SSH access available.
 
+[MaxPanel v0.3.3](CHANGELOG.md#v033) keeps the previous files until the restored application starts and gives UFW more time to apply changes on slower servers. [Read the upgrade steps](INSTALL.md#upgrading-to-v033) before updating an existing server.
+
 ## Install in one command
 
 Start with a fresh systemd server, working APT sources, `curl`, CA certificates and `sudo`. MaxPanel builds are available for AMD64, ARM64, ARMv7 and ARMv6. Website packages vary by OS and CPU.
 
-Run this command over SSH to install **MaxPanel v0.3.2**. If you are already root, replace `sudo bash` with `bash`.
+Run this command over SSH to install **MaxPanel v0.3.3**. If you are already root, replace `sudo bash` with `bash`.
 
 ```sh
-(f=$(mktemp /tmp/maxpanel.XXXXXXXX) && trap 'rm -f -- "$f"' EXIT && curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize 262144 https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.3.2/install.sh -o "$f" && echo "fdce7e9921c9879d0e5c6a459ce46c3567b8508915685fc7fb7cf03542997827  $f" | sha256sum -c --status - && sudo bash "$f")
+(f=$(mktemp /tmp/maxpanel.XXXXXXXX) && trap 'rm -f -- "$f"' EXIT && curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize 262144 https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.3.3/install.sh -o "$f" && echo "4f5838cd68d3ab82edfc274b2f807235f3d8e9fa85d8a538bac84cbed3511ea8  $f" | sha256sum -c --status - && sudo bash "$f")
 ```
 
-The command verifies the tagged installer before sudo. The installer selects the binary for your CPU, checks its digest and enables MaxPanel and Nginx. You can also [inspect the installer](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.3.2/install.sh) and [review the build attestation](https://github.com/ctrlActrlV/MaxPanel/attestations/86870731).
+The command checks the installer’s SHA-256 before running it with `sudo`. The installer selects the binary for your CPU, checks its digest and enables MaxPanel and Nginx. You can also [inspect the installer](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.3.3/install.sh) and [review the build attestations](https://github.com/ctrlActrlV/MaxPanel/attestations).
 
-For an offline installation, download the [universal installer](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.3.2/maxpanel-v0.3.2.run) and compare its SHA-256 against the [checksums](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.3.2/SHA256SUMS.txt). Run the installer from its directory.
+For an offline installation, download the [universal installer](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.3.3/maxpanel-v0.3.3.run) and compare its SHA-256 against the [checksums](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.3.3/SHA256SUMS.txt). Run the installer from its directory.
 
 ```sh
-sudo bash maxpanel-v0.3.2.run
+sudo bash maxpanel-v0.3.3.run
 ```
 
 The offline installer defers Nginx until the first site. See [installation options](INSTALL.md) for a custom port, a loopback-only listener, SSH tunneling and upgrades.
@@ -91,7 +93,7 @@ In a 512 MiB Debian 12 guest with real systemd and Nginx, MaxPanel used about 9 
 | Update a GitHub installation | Back up first, then run `sudo maxpanel-ctl update` |
 | Recover administrator access | `sudo maxpanel-ctl reset-password` |
 
-Keep backups encrypted off the server. The panel backup and website backups contain different data. Read [upgrade and recovery instructions](INSTALL.md) before updating. Existing sites need a configuration refresh to pick up the v0.3.2 Nginx rules.
+Keep backups encrypted off the server. The panel backup and website backups contain different data. Read [upgrade and recovery instructions](INSTALL.md) before updating. If you are upgrading from a version before v0.3.2, refresh the Nginx configuration for existing sites as described in the guide.
 
 ## Development
 
