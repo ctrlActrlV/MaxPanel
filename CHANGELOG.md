@@ -1,5 +1,16 @@
 # MaxPanel release notes
 
+## v0.5.0
+
+- **Create a website on its own page.** Choose one of six types, enter a domain and review the runtime, packages, database and HTTPS settings before creating the site.
+- **Start with one address.** A subdomain such as `shop.example.com` works on its own. Add up to 15 extra domains individually or paste a list. Errors identify the exact field. Duplicate names link to the existing website.
+- **Resume setup.** Reopen Websites to check a running job. If a certificate request fails after creation, fix DNS and retry in Domains on the saved site.
+- **Bookmark daily tasks.** Open the file editor, database import, backup recovery, service logs and activity history directly. Uploads report results per file. The editor warns before discarding unsaved changes.
+- **Review changes before applying them.** Import and restore pages explain what will be replaced. Firewall and security pages explain rule scope and account recovery.
+- **Upgrade in place.** The interface stays embedded in the Go executable. No new service or database migration is required. Hosting job errors retain their original text and now identify the affected field and optional zero-based alias index.
+
+[See the new setup screens](https://github.com/ctrlActrlV/MaxPanel/blob/v0.5.0/README.md#publish-your-first-website)
+
 ## v0.4.0
 
 - The new V1 dashboard opens on **Overview**. Check CPU, memory and disk usage alongside your websites. Use the arrow keys to inspect a reading or pause the chart.

@@ -8,13 +8,15 @@ The panel uses the local package manager. Creating a site can install packages a
 
 ## Publish a website
 
-In the v0.4.0 dashboard you can start from **Overview** or **Websites**. Search by domain or alias with **Ctrl K** or **Command K**. **Databases** and **Backups** open the corresponding controls for a selected website. The connection column shows the configured protocol. Check certificate renewal under **Manage → Domains**.
+In the v0.5.0 dashboard you can start from **Overview** or **Websites**. Search by domain or alias with **Ctrl K** or **Command K**. **Databases** and **Backups** open the corresponding controls for a selected website. The connection column shows the configured protocol. Check certificate renewal under **Manage → Domains**.
 
-1. Open **Websites → Add website**. Choose the type, enter the primary domain and add any aliases separated by commas. Use ASCII or punycode names without schemes or paths.
+1. Open **Websites → Add website**. Choose the type and enter the primary domain. A subdomain such as `shop.example.com` is enough. Use **Add another domain** only when another full name should open the same site. Up to 15 extra domains are supported. Paste a comma-separated list to fill several rows. A nickname like `shop` is incomplete. No www address is added automatically. Use ASCII or punycode. Pasting `https://SHOP.example.com/` fills in `shop.example.com`. HTTPS is a separate choice.
 2. At your DNS provider, point the A record for each name to the server's public IPv4 address. Remove stale AAAA records if the server does not serve IPv6. You can set up a website before DNS propagates.
-3. Choose the runtime and database settings, then select **Create website**. Keep the server online while the background task finishes. Refresh the Websites screen to recover progress after navigation. One change runs at a time.
+3. Choose the runtime and database settings, then select **Create website**. Keep the server online while the background task finishes. Reopen Websites to check an active job after navigation. Check for an existing site before retrying. One change runs at a time.
 4. Open **Manage → Files** to publish content. Upload individual files up to 64 MiB, or upload a ZIP of the project contents and select **Extract**. Put the entry file at the archive root. Extraction replaces matching files and can leave partial changes on error. Back up first. Archives are limited to 32 MiB compressed, 192 MiB expanded, 10,000 entries and 64 MiB per file. Use SSH for larger deployments. Remove archives after deployment.
 5. Request HTTPS during creation if DNS is ready, or use **Domains → Enable HTTPS** afterward. Certbot validates the primary name and every alias via HTTP on port 80. Nginx serves the challenge from a central folder, redirects other HTTP requests to HTTPS and reloads after certificate renewal. Check the certbot timer if renewal fails. If initial issuance fails, fix DNS or reachability and retry on the existing HTTP site. Avoid entering credentials on public HTTP.
+
+Each website tab has its own address. Bookmark a folder, file, database import or backup recovery page. Unsaved file changes prompt before leaving. If some uploads fail, check the per-file results and retry only the affected files. Choose **Replace matching files** only when intended. Reverse proxies serve an existing HTTP application and have no file manager.
 
 ## Site types
 
