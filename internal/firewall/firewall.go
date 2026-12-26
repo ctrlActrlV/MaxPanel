@@ -151,6 +151,9 @@ func readyToEnable(text string, panel, ssh int) bool {
 	return true
 }
 
+// ToggleTimeout leaves time for UFW to initialize both protocol families on slow CPUs.
+const ToggleTimeout = 90 * time.Second
+
 func SetEnabled(ctx context.Context, enable bool, panel, ssh int) error {
 	args := []string{"disable"}
 	if enable {
@@ -163,6 +166,6 @@ func SetEnabled(ctx context.Context, enable bool, panel, ssh int) error {
 		}
 		args = []string{"--force", "enable"}
 	}
-	_, err := command.Run(ctx, 10*time.Second, "ufw", args...)
+	_, err := command.Run(ctx, ToggleTimeout, "ufw", args...)
 	return err
 }
