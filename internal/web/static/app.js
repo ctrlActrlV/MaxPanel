@@ -32,7 +32,7 @@ async function api(path, method = "GET", body) {
   const res = await fetch("/api/" + path, {
     method, headers: { "X-Requested-With": "maxpanel", "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(28000)
+    signal: AbortSignal.timeout(path === "firewall/toggle" ? 120000 : 28000)
   });
   if (res.status === 401 && statusInfo?.authenticated) {
     location.reload();

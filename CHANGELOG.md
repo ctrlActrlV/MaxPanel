@@ -1,5 +1,11 @@
 # MaxPanel release notes
 
+## v0.3.3
+
+- Website restores now keep the previous files until PHP reloads or the active Node.js or Python app starts listening. If startup fails, MaxPanel attempts to bring back the previous files, database tables and runtime.
+- UFW now has up to 90 seconds to turn on or off on slower servers. The SSH and panel port checks still apply.
+- New tests cover failed restores, memory use on a 512 MiB host and firewall changes under systemd. This update adds no runtime dependencies and uses the existing backup format.
+
 ## v0.3.2
 
 - Authenticator codes are consumed once, including across restarts. Sign-in uses a host-only HTTPS cookie and keeps the account’s two-factor setting private.

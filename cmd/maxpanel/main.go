@@ -30,7 +30,7 @@ import (
 	"github.com/max-panel/max-panel/internal/web"
 )
 
-var Version = "v0.3.2"
+var Version = "v0.3.3"
 
 func sessionCookieName(r *http.Request) string {
 	if r.TLS != nil {
@@ -634,6 +634,8 @@ func (s *server) handleFirewallToggle(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "Choose a firewall state.")
 		return
 	}
+	// Allow for the rule preflight and the slower firewall activation.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(firewall.ToggleTimeout + 15*time.Second))
 	err := firewall.SetEnabled(r.Context(), *req.Enable, s.panelPort, s.sshPort)
 	action := "ufw_disable"
 	if *req.Enable {

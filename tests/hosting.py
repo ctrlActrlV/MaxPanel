@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import time
 import zipfile
+import capacity
 from lab_api import api, file, job, provision, reject, site
 assert not api()["sites"], "use a new lab or remove previous synthetic sites first"
 static=provision("static")
@@ -74,14 +75,16 @@ reject(lambda:api("hosting/import?id="+php+"&confirm=php.example.test",
     b"UPDATE sample SET n=42;INSERT INTO nonexistent_test_table VALUES (1);"))
 assert sql("SELECT n FROM sample").strip()==b"789"
 print("PASS restricted SQL import and rollback of changed data",flush=True)
-node=provision("node",runtime=os.getenv("MP_NODE_VERSION","22"))
+with capacity.measure("node-install"):
+    node=provision("node",runtime=os.getenv("MP_NODE_VERSION","22"))
 site("node.example.test",b"node.example.test")
 file(node,"upload","package.json",b'{"name":"demo","private":true}',"yes")
 job("dependencies",id=node)
 site("node.example.test",b"node.example.test")
 job("runtime",id=node,entry="server.js",runtime="system")
 site("node.example.test",b"node.example.test")
-python=provision("python")
+with capacity.measure("python-install"):
+    python=provision("python")
 site("python.example.test",b"python.example.test")
 file(python,"upload","requirements.txt",b"# no dependencies\n","yes")
 job("dependencies",id=python)
@@ -89,7 +92,8 @@ site("python.example.test",b"python.example.test")
 proxy=provision("proxy",port=17001)
 site("proxy.example.test",b"proxy response")
 print("PASS native app services and reverse proxy",flush=True)
-wp=provision("wordpress",runtime=os.getenv("MP_WORDPRESS_PHP",""),email="admin@example.test",title="MaxPanel integration",admin="testowner",password=secrets.token_hex(20))
+with capacity.measure("wp-install"):
+    wp=provision("wordpress",runtime=os.getenv("MP_WORDPRESS_PHP",""),email="admin@example.test",title="MaxPanel integration",admin="testowner",password=secrets.token_hex(20))
 site("wordpress.example.test",b"MaxPanel integration")
 if os.getenv("MP_WORDPRESS_PHP"):
     file(wp,"upload","version.php",b"<?php echo PHP_VERSION;","yes")
@@ -124,9 +128,12 @@ for domain,expected in [("static",b"public test marker"),("php",b"PHP 8"),("node
                         ("wordpress",b"MaxPanel integration")]:
     site(domain+".example.test",expected)
 print("PASS responses from all six sites on one host",flush=True)
+if capacity.ENABLED:
+    capacity.database_cycle(php, sql)
 if os.getenv("MP_LOAD_SECONDS"):
     import load_sites
-    load_sites.exercise(int(os.environ["MP_LOAD_SECONDS"]))
+    with capacity.measure("mixed-load"):
+        load_sites.exercise(int(os.environ["MP_LOAD_SECONDS"]))
 if not Path("/tmp/mp-pebble/ca.pem").exists():
     job("ssl",id=static,email="admin@example.test")
     site("static.example.test",b"public test marker",True)

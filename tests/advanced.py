@@ -9,7 +9,8 @@ from lab_api import api, file, job, provision, site
 
 pebble = Path("/tmp/mp-pebble")
 assert (pebble/"root.pem").is_file() and not api()["sites"]
-assert {"8.2", "8.4"}.issubset(api()["php"])
+if not os.getenv("MP_ACME_ONLY"):
+    assert {"8.2", "8.4"}.issubset(api()["php"])
 
 
 def expect_failure(action, **params):
@@ -51,6 +52,9 @@ job("resume",id=sid)
 job("delete",id=sid,confirm=host)
 assert not (Path("/etc/letsencrypt/renewal")/(lineage+".conf")).exists()
 print("PASS Certbot HTTP-01, verified TLS names, alias replacement, renewal while paused, Nginx reload and removal")
+
+if os.getenv("MP_ACME_ONLY"):
+    raise SystemExit(0)
 
 php=provision("php",runtime="8.2")
 other=job("create",kind="php",domain="second.example.test",runtime="8.4")

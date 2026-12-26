@@ -4,7 +4,7 @@ set -euo pipefail
 exec >/dev/ttyS0 2>&1
 trap 'echo "MPGUEST exit=$?"; systemctl --no-block poweroff' EXIT
 echo "MPGUEST boot"
-grep -E '^(MemTotal|MemAvailable)' /proc/meminfo
+grep -E '^(MemTotal|MemAvailable|SwapTotal)' /proc/meminfo
 mkdir -p /mnt/seed
 mount -o ro /dev/disk/by-label/cidata /mnt/seed
 # Guest-only, use the Debian packages copied onto the read-only NoCloud disk.
@@ -27,17 +27,21 @@ from pathlib import Path
 import secrets
 import ssl
 import subprocess
+import urllib.error
+import urllib.parse
 import urllib.request
+import tarfile
+import tempfile
 from http.cookiejar import CookieJar
 
 ctx = ssl.create_default_context(cafile="/etc/maxpanel/tls/cert.pem")
 opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx),
                                       urllib.request.HTTPCookieProcessor(CookieJar()))
-def request(path, payload=None):
+def request(path, payload=None, method=None):
     body = json.dumps(payload).encode() if payload else None
     req = urllib.request.Request("https://127.0.0.1:8443/api/" + path, body,
-                                 {"X-Requested-With":"maxpanel","Content-Type":"application/json"})
-    with opener.open(req, timeout=45) as response:
+                                 {"X-Requested-With":"maxpanel","Content-Type":"application/json"}, method=method)
+    with opener.open(req, timeout=120 if path=="firewall/toggle" else 45) as response:
         return json.load(response)
 
 assert request("status")["needs_setup"]
@@ -72,12 +76,15 @@ def read_site():
     return urllib.request.urlopen(urllib.request.Request("http://127.0.0.1/",headers={"Host":domain})).read()
 time.sleep(1)
 assert domain.encode() in read_site()
-req=urllib.request.Request("https://127.0.0.1:8443/api/hosting/files?action=upload&path=index.html&replace=yes&id="+sid,b"MaxPanel live",headers={"X-Requested-With":"maxpanel"})
-assert json.load(opener.open(req))["ok"]
+def upload(data):
+    req=urllib.request.Request("https://127.0.0.1:8443/api/hosting/files?action=upload&path=index.html&replace=yes&id="+sid,
+                               data,headers={"X-Requested-With":"maxpanel"})
+    assert json.load(opener.open(req, timeout=45))["ok"]
+upload(b"MaxPanel live")
 assert read_site()==b"MaxPanel live"
 if Path("/mnt/seed/prior.run").exists():
     before=request("status")["version"]
-    assert before=="v0.3.1",before
+    assert before==Path("/mnt/seed/prior.version").read_text().strip(),before
     subprocess.run(["bash","/mnt/seed/mp.run"],check=True,stdout=subprocess.DEVNULL)
     assert request("login",dict(username="tester", password=password))["ok"]
     after=request("status")["version"]
@@ -85,7 +92,67 @@ if Path("/mnt/seed/prior.run").exists():
     assert read_site()==b"MaxPanel live"
     print("MPGUEST upgrade with active site PASS",before,after,flush=True)
 job(dict(action="backup",id=sid))
-print("MPGUEST real Nginx, website, upload and backup PASS",flush=True)
+snapshot=request("hosting/details?id="+sid)["backups"][0]
+upload(b"After backup")
+assert read_site()==b"After backup"
+job(dict(action="restore",id=sid,backup=snapshot,confirm=domain))
+time.sleep(1)
+assert read_site()==b"MaxPanel live"
+with tempfile.TemporaryDirectory() as folder:
+    subprocess.run(["maxpanel-ctl","backup"],check=True,cwd=folder,stdout=subprocess.DEVNULL)
+    archive,=Path(folder).glob("maxpanel-*.tar.gz")
+    assert not (archive.stat().st_mode & 0o077)
+    with tarfile.open(archive) as tar:
+        names=tar.getnames()
+        assert "var/lib/maxpanel/state.json" in names
+        assert "var/lib/maxpanel/hosting/sites/"+sid+".json" in names
+        assert "etc/maxpanel/maxpanel.conf" in names
+print("MPGUEST real Nginx, upload, website restore and private panel backup PASS",flush=True)
+
+if any(Path("/mnt/seed/pkgs").glob("ufw_*.deb")):
+    assert Path("/mnt/seed/meta-data").read_text().startswith("instance-id: mp-vm")
+    subprocess.run(["apt-get","install","-y","--no-install-recommends","ufw"],
+                   env={**os.environ,"DEBIAN_FRONTEND":"noninteractive"},check=True)
+    def rejected(path, payload=None, method=None):
+        try:
+            request(path,payload,method)
+        except urllib.error.HTTPError as err:
+            assert err.code==400,err.code
+            return
+        raise AssertionError("unsafe firewall change accepted")
+    def rule_url(rule):
+        return "firewall/rule?"+urllib.parse.urlencode(dict(number=rule["number"],rule=rule["raw"]))
+    status=request("firewall")
+    assert status["available"] and not status["active"] and not status.get("problem"), status
+    ports=[status["ssh_port"],status["panel_port"]]
+    assert ports==[22,8443],ports
+    for port in ports:
+        rejected("firewall/toggle",dict(enable=True))
+        rejected("firewall/rule",dict(action="deny",port=port,proto="tcp"))
+        assert request("firewall/rule",dict(action="allow",port=port,proto="tcp"))["ok"]
+    start=time.monotonic()
+    try:
+        assert request("firewall/toggle",dict(enable=True))["ok"]
+        print("MPGUEST UFW enabled in",round(time.monotonic()-start,1),"seconds",flush=True)
+    except urllib.error.HTTPError as error:
+        print("MPGUEST UFW enable failed", error.read(700), flush=True)
+        subprocess.run(["ufw","show","added"], timeout=30)
+        subprocess.run(["ufw","status","numbered"], timeout=30)
+        raise
+    assert request("firewall/rule",dict(action="allow",port=8081,proto="tcp"))["ok"]
+    status=request("firewall")
+    assert status["active"],status
+    for port in ports:
+        rule=next(r for r in status["rules"] if r["raw"].startswith(str(port)+"/tcp"))
+        assert rule["protected"]
+        rejected(rule_url(rule),method="DELETE")
+    rule=next(r for r in status["rules"] if r["raw"].startswith("8081/tcp"))
+    assert not rule["protected"]
+    assert request(rule_url(rule),method="DELETE")["ok"]
+    assert all(r["raw"]!=rule["raw"] for r in request("firewall")["rules"])
+    assert request("firewall/toggle",dict(enable=False))["ok"]
+    assert not request("firewall")["active"]
+    print("MPGUEST real UFW enable, management port protection, add, remove and disable PASS",flush=True)
 print("MPGUEST hosting RSS bytes",request("metrics")["panel_rss"],flush=True)
 if any(Path("/mnt/seed/pkgs").glob("php8.2-fpm_*.deb")):
     print("MPGUEST adding local PHP runtime",flush=True)

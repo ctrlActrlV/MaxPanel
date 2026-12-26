@@ -1,4 +1,4 @@
-# Installing MaxPanel v0.3.2
+# Installing MaxPanel v0.3.3
 
 Use an IPv4 Debian, Ubuntu or Raspberry Pi OS server booted with systemd.
 Choose a trusted release and check its SHA-256 against the release manifest before running it as root.
@@ -6,7 +6,7 @@ Keep your SSH connection and provider console available until sign-in works.
 
 ## Install from GitHub in one command
 
-On the official repository's Releases page, choose the release you trust. Restrict TCP 8443 at the provider firewall first. Copy the single shell command from that version's notes into the server terminal. It needs curl, ca-certificates, sha256sum and sudo. If you are already root, replace `sudo bash` with `bash`. To listen only on loopback, replace `sudo bash` with `sudo MAXPANEL_BIND=127.0.0.1 bash`.
+Open the [MaxPanel v0.3.3 release notes](https://github.com/ctrlActrlV/MaxPanel/releases/tag/v0.3.3). Restrict TCP 8443 at the provider firewall first. Copy the single shell command from that version's notes into the server terminal. It needs curl, ca-certificates, sha256sum and sudo. If you are already root, replace `sudo bash` with `bash`. To listen only on loopback, replace `sudo bash` with `sudo MAXPANEL_BIND=127.0.0.1 bash`.
 
 The command downloads the tagged installer over HTTPS into a temporary file. A failed download or checksum mismatch stops installation before sudo. The installer checks the binary for the detected architecture before activation. The command and its digest come from the same publisher. Verify the publisher, repository and release. For an independent check against the GitHub workflow identity, see the public source repository's RELEASING.md.
 
@@ -15,7 +15,7 @@ The command downloads the tagged installer over HTTPS into a temporary file. A f
 Copy the universal installer to your server. Run the following command from its directory.
 
 ```sh
-sudo bash maxpanel-v0.3.2.run
+sudo bash maxpanel-v0.3.3.run
 ```
 
 If you have the ZIP instead, extract it and run `sudo bash ./install.sh` in the extracted folder.
@@ -27,7 +27,7 @@ MaxPanel leaves local and provider firewall rules alone. On a server with custom
 For a tunnel-only installation with SSH on port 2222, run these commands, first on the server and then on your workstation.
 
 ```sh
-sudo MAXPANEL_BIND=127.0.0.1 MAXPANEL_PORT=9443 MAXPANEL_SSH_PORT=2222 bash maxpanel-v0.3.2.run
+sudo MAXPANEL_BIND=127.0.0.1 MAXPANEL_PORT=9443 MAXPANEL_SSH_PORT=2222 bash maxpanel-v0.3.3.run
 ssh -N -L 9443:127.0.0.1:9443 -p 2222 user@server
 ```
 
@@ -40,11 +40,15 @@ Treat panel access like administrative access to the host.
 
 Select **Websites**, then **Add website**. Choose the site type and enter the primary domain and any aliases. See [the hosting guide](HOSTING.md) for deployment, software choices, certificates and site backups.
 
-## Upgrading to v0.3.2
+## Upgrading to v0.3.3
 
 Save a panel backup and download private website backups first. Wait for website jobs and uploads to finish before reinstalling. The installer and maintenance commands share a lock with the service starting in v0.3.1. Keep the original installer and a separate SSH session available for recovery. Sign in again after the service restarts.
 
 Check that /var/lib/maxpanel and its state.json belong to root, with permissions 0700 and 0600 respectively. Check for symlinks and invalid restored site records before upgrading. A panel with unsafe state or a malformed catalog will refuse to start. Restore from a trusted backup if ownership or contents are unexpected. For GitHub upgrades, confirm the stored MP_REPO matches your publisher. Changing publisher requires deliberate review of /etc/maxpanel/maxpanel.conf.
+
+Version 0.3.3 changes how a failed website restore is handled. It uses the existing backup format and requires no database migration. Check the site response and application logs after a restore. If a previous restore failed on an older version, verify the active files and database before making another change.
+
+### Upgrading from versions before v0.3.2
 
 Existing sites retain their installed Nginx files. In a maintenance window, pause and resume each active site in Websites to regenerate its rules. A paused site receives the new rules on resume. Check custom changes and keep a configuration backup first. Verify each hostname, HTTPS redirect and application afterward.
 
