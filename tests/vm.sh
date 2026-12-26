@@ -2,8 +2,8 @@
 # Run in a disposable container. Provide the path to a verified Debian cloud image.
 set -euo pipefail
 base=$(realpath "$1")
-cd /tmp
-mkdir -p seed
+cd "$(mktemp -d /tmp/mpguest.XXXXXXXX)"
+mkdir seed
 cp /tests/guest.sh seed/user-data
 mkdir -p seed/pkgs
 cp /tmp/pkgs/*.deb seed/pkgs/
@@ -15,8 +15,14 @@ cp /tmp/pkgs/*.deb seed/pkgs/
   done > Packages
 )
 printf 'instance-id: mp-vm\nlocal-hostname: maxpanel-test\n' >seed/meta-data
-cp /release/maxpanel-*.run seed/mp.run
-if [[ -f /tests/prior/maxpanel-v0.3.1.run ]]; then cp /tests/prior/maxpanel-v0.3.1.run seed/prior.run; fi
+cp "${2:-/release}"/maxpanel-*.run seed/mp.run
+shopt -s nullglob
+previous=("${3:-/tests/prior}"/maxpanel-v*.run)
+if (( ${#previous[@]} )); then
+  [[ ${#previous[@]} == 1 && ${previous[0]} =~ /maxpanel-(v[0-9]+\.[0-9]+\.[0-9]+)\.run$ ]]
+  printf '%s\n' "${BASH_REMATCH[1]}" >seed/prior.version
+  cp "${previous[0]}" seed/prior.run
+fi
 genisoimage -quiet -output seed.iso -volid cidata -joliet -rock seed
 timeout 1800 qemu-system-x86_64 -accel tcg,thread=single -cpu max -m 512 -smp 1 -nic user,model=virtio-net-pci,restrict=on \
   -display none -monitor none -serial file:/tmp/serial.log -no-reboot \

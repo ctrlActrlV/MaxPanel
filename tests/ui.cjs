@@ -59,7 +59,8 @@ async function run() {
     await input("signin", "token", process.env.MP_TEST_TOKEN);
     await signIn(initial);
     await wait("#process-list tr");
-    await wait("#cpu-line[d^=M]");
+    // Two 5-second samples are needed for a line, even when CPU usage is flat.
+    await page.waitForSelector("#cpu-line[d^=M][d*=' L']", { state: "attached", timeout: 18000 });
     await snap("overview");
     await click("#pause");
     await wait("#pause:text('Resume')");
@@ -93,6 +94,16 @@ async function run() {
     await click("#rule button");
     await click("#confirm");
     await wait("#toast:text('Rule submitted')");
+    if (process.env.MP_TEST_SLOW_UFW === "1") {
+      // Only use this option with the isolated slow UFW fixture.
+      await click("#toggle");
+      const response = page.waitForResponse(r => r.url() === url + "/api/firewall/toggle", { timeout: 120000 });
+      const started = Date.now();
+      await click("#confirm");
+      assert.equal((await response).status(), 200);
+      assert(Date.now() - started >= 31000, "the synthetic firewall delay was not exercised");
+      console.log("PASS slow UFW toggle beyond the normal client and server deadlines");
+    }
     await click('a[href="#security"]');
     await input("password","current_password",initial);
     await input("password","new_password",password);
