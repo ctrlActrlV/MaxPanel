@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="264" height="180" viewBox="0 0 264 180" fill="none">
+<defs>
+  <linearGradient id="top" x1="0" y1="0" x2="1" y2="1">
+    <stop stop-color="#6496EC"/><stop offset=".52" stop-color="#376BC1"/><stop offset="1" stop-color="#214993"/>
+  </linearGradient>
+  <linearGradient id="front"><stop stop-color="#264E91"/><stop offset="1" stop-color="#132854"/></linearGradient>
+  <linearGradient id="side"><stop stop-color="#102040"/><stop offset="1" stop-color="#223F7A"/></linearGradient>
+  <linearGradient id="light"><stop stop-color="#4397FF"/><stop offset=".48" stop-color="#8BDBFF"/><stop offset="1" stop-color="#3F82FF"/></linearGradient>
+  <radialGradient id="aura"><stop stop-color="#3986FE" stop-opacity=".32"/><stop offset="1" stop-color="#3986FE" stop-opacity="0"/></radialGradient>
+  <g id="tray" stroke-width="1.2" stroke-linejoin="round">
+    <path d="M75 51 135 22 197 51 197 72Q197 75 194 77L141 103Q136 106 131 103L78 77Q75 75 75 72Z" stroke="#487DDA" fill="url(#side)"/>
+    <path d="M75 51 136 80V104Q133 104 130 102L78 77Q75 75 75 72Z" fill="url(#front)"/>
+    <path d="M78 46 130 20Q136 17 142 20L194 46Q201 50 194 54L142 80Q136 83 130 80L78 54Q71 50 78 46Z" fill="url(#top)" stroke="#689FF5"/>
+    <path d="M79 54 130 80Q136 83 142 80L193 54" stroke="url(#light)" stroke-width="1.8"/>
+    <g transform="translate(82 62) skewY(26.56)">
+      <rect width="46" height="9" rx="3" fill="#0C1E41" stroke="#3261AE"/>
+      <path d="M5 4.5H17" stroke="#78DAFF" stroke-width="2.3" stroke-linecap="round"/>
+      <circle cx="35" cy="4.5" r="1.35" fill="#4AE1C2"/><circle cx="40" cy="4.5" r="1.35" fill="#77CCFF"/>
+    </g>
+    <g transform="translate(149 83) skewY(-26.56)" stroke="#0A1631" stroke-width="2.9">
+      <path d="M0 0v10"/><path d="M4.2 0v10"/><path d="M8.4 0v10"/><path d="M12.600000000000001 0v10"/><path d="M16.8 0v10"/><path d="M21 0v10"/><path d="M25.200000000000003 0v10"/><path d="M29.400000000000002 0v10"/><path d="M33.6 0v10"/><path d="M37.800000000000004 0v10"/>
+    </g>
+  </g>
+</defs>
+<ellipse cx="136" cy="100" rx="132" ry="80" fill="url(#aura)"/>
+<g stroke="#477ACE" opacity=".6" stroke-width="1.1">
+  <path d="m71 89-23 11H19l-13 7m82-1-36 18-34 0m80-6-22 12v11l-27 13M169 116l45 23h27m-56-35 32 16h24l16-8m-61-23 22 11h30M80 66 57 55H34m156 10 31-16h26"/>
+  <circle cx="19" cy="107" r="2.4" fill="#4C98FF"/><circle cx="18" cy="124" r="2.4" fill="#4C98FF"/><circle cx="49" cy="154" r="2.4" fill="#4C98FF"/><circle cx="241" cy="139" r="2.4" fill="#4C98FF"/><circle cx="257" cy="112" r="2.4" fill="#4C98FF"/><circle cx="248" cy="100" r="2.4" fill="#4C98FF"/><circle cx="34" cy="55" r="2.4" fill="#4C98FF"/><circle cx="247" cy="49" r="2.4" fill="#4C98FF"/>
+  <path d="M68 118 130 149Q136 152 142 149L204 118M58 124 130 160Q136 163 142 160L214 124" opacity=".75"/>
+</g>
+<use href="#tray" y="40"/><use href="#tray" y="20"/><use href="#tray"/>
+<g transform="translate(110 48) matrix(.85 .425 -.85 .425 23 -14)" fill="#96CAFF">
+  <path d="M0 33 7 5H15L9 33ZM11 5H20L25 18 34 5H43L26 32H22ZM35 20 42 9 47 33H38Z"/>
+</g>
+</svg>

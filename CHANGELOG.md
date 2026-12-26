@@ -1,5 +1,15 @@
 # MaxPanel release notes
 
+## v0.4.0
+
+- The new V1 dashboard opens on **Overview**. Check CPU, memory and disk usage alongside your websites. Use the arrow keys to inspect a reading or pause the chart.
+- Press **Ctrl K** or **Command K** to find a website, alias or tool. Filter sites by status, or open **Databases** and **Backups** from the sidebar.
+- Choose a hosting type in **Add website**. The form shows the fields for static HTML, WordPress, PHP, Node.js, Python or a reverse proxy.
+- Switch between light and dark themes. On phones, use the navigation drawer to reach the same site and server tools.
+- The new logo, icons and favicons ship in the Go binary. The update adds no service or runtime dependency and needs no database migration.
+
+[See the dashboard](https://github.com/ctrlActrlV/MaxPanel/blob/v0.4.0/docs/overview.png) · [Add website](https://github.com/ctrlActrlV/MaxPanel/blob/v0.4.0/docs/add-website.png) · [Mobile view](https://github.com/ctrlActrlV/MaxPanel/blob/v0.4.0/docs/mobile.png)
+
 ## v0.3.3
 
 - Website restores now keep the previous files until PHP reloads or the active Node.js or Python app starts listening. If startup fails, MaxPanel attempts to bring back the previous files, database tables and runtime.

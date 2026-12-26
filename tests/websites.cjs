@@ -24,12 +24,14 @@ const fs = require("node:fs");
     await p.fill("#signin [name=username]","tester");
     await p.fill("#signin [name=password]",process.env.MP_LAB_PASSWORD);
     await click("Sign in");
+    await p.waitForSelector("#recent-sites .empty, #recent-sites .manage");
     await b("Add website").waitFor();
     if(await b("Manage").count()){
       await click("Manage");
     } else {
       await snap("empty");
       await click("Add website");
+      await p.waitForSelector("#creator[open]");
       await snap("create");
       for (const kind of ["wordpress","node","php","python","proxy","static"]) {
         await p.locator('input[type=radio][value='+kind+']').check();
@@ -77,7 +79,29 @@ const fs = require("node:fs");
     await click("All websites");
     await p.locator("#toast").waitFor({state:"hidden"});
     await b("Add website").waitFor();
+    await p.fill("[name=find]","www.garden.example.test");
+    await b("Manage").waitFor();
+    await p.selectOption("[name=status]","paused");
+    await p.waitForSelector(".site-table p");
+    await p.selectOption("[name=status]","");
+    await p.fill("[name=find]","");
     await snap("websites");
+    await p.click('nav a[href="#overview"]');
+    await p.waitForSelector("#recent .manage");
+    await snap("hosting-overview");
+    await p.click("#recent .manage");
+    await b("Files").waitFor();
+    await p.click('nav a[href="#databases"]');
+    await click("Manage database");
+    await b("Show credentials").waitFor();
+    await p.click('nav a[href="#backups"]');
+    await click("Manage backups");
+    await b("Create backup").waitFor();
+    await p.keyboard.press("Control+k");
+    await p.fill("#query","www.garden.example.test");
+    await p.click("#results button");
+    await b("Files").waitFor();
+    await click("All websites");
     for(const width of [1024,768,390,320]){
       await p.setViewportSize({width,height:850});
       await fit();
@@ -100,8 +124,11 @@ const fs = require("node:fs");
     await click("Delete website");
     await p.click("#confirm");
     await b("Add website").waitFor();
-    await p.click('a[href="#overview"]'); await p.waitForSelector("#process-list tr");
-    await p.click('a[href="#websites"]');await b("Add website").waitFor();
+    await p.click('a[href="#overview"]'); await p.waitForSelector("#top-processes .line");
+    await p.click('nav a[href="#websites"]');
+    // Overview has its own Add website button until the hash change is processed.
+    await p.waitForSelector("#websites #hosting-content .empty");
+    await p.locator("#websites").getByRole("button",{name:"Add website",exact:true}).first().waitFor();
     if (process.env.MP_TEST_RUNTIME_UI==="1") {
       p.setDefaultTimeout(75000);
       const field=name=>p.locator("#websites [name="+name+"]:visible");

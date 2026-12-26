@@ -5,9 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>MaxPanel</title>
-  <link rel="icon" href="/mark.svg">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/hosting.css">
+  <script defer src="/dashboard.js"></script>
   <script defer src="/hosting.js"></script>
   <script defer src="/app.js"></script>
 </head>
@@ -33,59 +37,109 @@
     </div>
   </main>
   <div id="app" hidden>
+    <a href="#content" class="skip">Skip to content</a>
+    <dialog id="drawer" aria-label="Navigation"></dialog>
+    <aside id="rail">
+      <div class="brand"><img src="/mark.svg" width="35" height="31" alt="">MaxPanel
+        <button id="close-menu" class="icon mobile" data-icon="close" aria-label="Close navigation"></button>
+      </div>
+      <nav aria-label="Server management">
+        <p>Workspace</p>
+        <a href="#overview" data-icon="overview">Overview</a>
+        <a href="#websites" data-icon="globe" data-hosting hidden>Websites<span class="count" id="site-count" aria-hidden="true"></span></a>
+        <a href="#databases" data-icon="database" data-hosting hidden>Databases</a>
+        <a href="#backups" data-icon="backup" data-hosting hidden>Backups</a>
+        <p>System</p>
+        <a href="#services" data-icon="services">Services</a>
+        <a href="#processes" data-icon="processes">Processes</a>
+        <a href="#firewall" data-icon="firewall">Firewall</a>
+        <a href="#security" data-icon="security">Security</a>
+      </nav>
+      <div class="account">
+        <a href="#security" class="profile"><span id="avatar"></span><span><strong id="account"></strong><small>Administrator</small></span></a>
+        <button id="logout">Sign out</button>
+      </div>
+    </aside>
     <header>
-      <div class="wrap mast">
-        <span class="brand"><img src="/mark.svg" width="30" height="30" alt="">MaxPanel</span>
-        <nav aria-label="Server management">
-          <a href="#websites" id="websites-link" hidden>Websites</a>
-          <a href="#overview">Overview</a>
-          <a href="#services">Services</a>
-          <a href="#firewall">Firewall</a>
-          <a href="#security">Security</a>
-        </nav>
-        <div class="line account"><span id="account"></span><button id="logout">Sign out</button></div>
+      <button id="menu" class="icon mobile" aria-label="Open navigation" aria-haspopup="dialog" data-icon="menu"></button>
+      <span class="brand mobile"><img src="/mark.svg" width="28" alt="">MaxPanel</span>
+      <button id="find" data-icon="search" aria-label="Search websites and tools"><span>Search websites and tools</span><kbd>Ctrl K</kbd></button>
+      <div class="tools">
+        <span id="server-name"></span>
+        <button id="theme" class="icon" aria-label="Switch to light theme"></button>
+        <button id="activity" data-icon="bell" class="icon" aria-label="Recent activity"></button>
       </div>
     </header>
-    <main class="wrap pages">
+    <main class="wrap pages" id="content" tabindex="-1">
       <p id="notice" role="alert" class="bad"></p>
       <section id="websites" hidden>
         <div id="hosting-job" role="status" hidden></div>
         <div id="hosting-content"></div>
+        <dialog id="creator" aria-labelledby="create-title"></dialog>
       </section>
+      <section id="databases" hidden></section>
+      <section id="backups" hidden></section>
       <section id="overview" hidden>
         <div class="heading">
-          <div><h1 id="host">Reading server details…</h1><p id="os"></p></div>
-          <div class="line"><span id="sync"></span><button id="pause">Pause updates</button></div>
+          <h1>Overview</h1>
+          <button id="add-site" class="primary" data-icon="plus" data-hosting hidden>Add website</button>
         </div>
         <div class="summary">
           <article class="plot">
-            <div class="line between"><h2>CPU and memory</h2><span>Last 5 minutes</span></div>
+            <div class="line between"><h2>Resource usage</h2>
+              <select id="period" aria-label="Chart time range"><option value="300">Last 5 min</option><option value="120">Last 2 min</option><option value="60">Last minute</option></select>
+            </div>
             <div class="legend">
               <div>CPU <strong id="cpu"></strong></div>
-              <div>Memory <strong id="memory"></strong></div>
+              <div>Memory <strong id="memory"></strong> <small id="mem-size"></small></div>
             </div>
             <div class="graph">
               <div class="ticks"><span>100%</span><span>75%</span><span>50%</span><span>25%</span><span>0%</span></div>
-              <div>
-                <svg id="chart" viewBox="0 0 600 200" role="img" aria-label="CPU and memory use in the past five minutes" preserveAspectRatio="none">
-                  <path d="M0 0H600M0 50H600M0 100H600M0 150H600M0 200H600"></path>
+              <div class="trace">
+                <svg id="chart" viewBox="0 0 600 200" role="slider" tabindex="0" aria-label="CPU and memory samples" aria-valuemin="0" aria-valuenow="0" aria-valuemax="0" preserveAspectRatio="none">
+                  <defs><linearGradient id="fill" x1="0" x2="0" y1="0" y2="1"><stop stop-color="var(--graph)" stop-opacity=".32"/><stop offset="1" stop-color="var(--graph)" stop-opacity=".01"/></linearGradient></defs>
+                  <path id="grid" d="M0 0H600M0 50H600M0 100H600M0 150H600M0 200H600"></path>
+                  <path id="area" fill="url(#fill)"></path>
                   <path id="cpu-line"></path><path id="mem-line"></path>
+                  <line id="cursor" y2="200" visibility="hidden"></line>
                 </svg>
-                <div class="axis"><span>5 min ago</span><span>3 min</span><span>1 min</span><span>Now</span></div>
+                <output id="sample" hidden></output>
+                <div class="axis" id="axis"></div>
               </div>
             </div>
             <p id="samples"></p>
+            <div class="line between sync"><span id="sync"></span><button id="pause">Pause updates</button></div>
           </article>
+          <article class="machine">
+            <div class="identity">
+              <div><span id="online" class="status">Connecting</span><h2 id="host"></h2>
+                <button id="address" title="Copy panel address" data-icon="copy"></button>
+              </div>
+              <img src="/server.svg" alt="" width="205">
+            </div>
+            <dl><dt data-icon="services">System</dt><dd id="os"></dd><dt data-icon="time">Uptime</dt><dd id="uptime"></dd></dl>
+            <div id="disk"></div>
+          </article>
+        </div>
+        <article id="recent" data-hosting hidden>
+          <div class="line between"><h2>Websites <span class="count" id="total-sites"></span></h2><a href="#websites" data-icon="arrow">View all</a></div>
+          <div id="recent-sites"></div>
+        </article>
+        <div class="pair">
           <article class="capacity">
-            <h2>Storage and memory</h2>
+            <h2>Memory and swap</h2>
             <div id="usage"></div>
             <div class="line between"><span>MaxPanel RSS</span><strong id="rss"></strong></div>
           </article>
+          <article><h2>System</h2><dl id="system"></dl></article>
         </div>
         <div class="pair">
-          <article><h2>System</h2><dl id="system"></dl></article>
           <article><h2>Network traffic</h2><dl id="traffic"></dl></article>
+          <article><h2>Process memory</h2><div id="top-processes"></div><a href="#processes">View processes</a></article>
         </div>
+      </section>
+      <section id="processes" hidden>
+        <h1>Processes</h1>
         <article>
           <div class="heading"><h2>Top processes by memory</h2><button id="process-refresh">Refresh processes</button></div>
           <p id="process-state" role="status"></p>
@@ -148,8 +202,13 @@
         </article>
       </section>
     </main>
-    <footer class="wrap line between"><span id="version"></span><span id="server-name"></span></footer>
+    <footer class="wrap"><span id="version"></span></footer>
   </div>
+  <dialog id="tools" aria-labelledby="tools-title">
+    <div class="line between"><h2 id="tools-title"></h2><button id="tools-close" class="icon" aria-label="Close" data-icon="close"></button></div>
+    <input id="query" type="search" aria-label="Search" placeholder="Domain or tool" autocomplete="off">
+    <div id="results"></div>
+  </dialog>
   <dialog id="dialog" aria-labelledby="title">
     <h2 id="title"></h2>
     <p id="detail"></p>

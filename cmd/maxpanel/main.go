@@ -30,7 +30,7 @@ import (
 	"github.com/max-panel/max-panel/internal/web"
 )
 
-var Version = "v0.3.3"
+var Version = "v0.4.0"
 
 func sessionCookieName(r *http.Request) string {
 	if r.TLS != nil {

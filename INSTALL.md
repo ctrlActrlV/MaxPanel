@@ -1,4 +1,4 @@
-# Installing MaxPanel v0.3.3
+# Installing MaxPanel
 
 Use an IPv4 Debian, Ubuntu or Raspberry Pi OS server booted with systemd.
 Choose a trusted release and check its SHA-256 against the release manifest before running it as root.
@@ -6,16 +6,16 @@ Keep your SSH connection and provider console available until sign-in works.
 
 ## Install from GitHub in one command
 
-Open the [MaxPanel v0.3.3 release notes](https://github.com/ctrlActrlV/MaxPanel/releases/tag/v0.3.3). Restrict TCP 8443 at the provider firewall first. Copy the single shell command from that version's notes into the server terminal. It needs curl, ca-certificates, sha256sum and sudo. If you are already root, replace `sudo bash` with `bash`. To listen only on loopback, replace `sudo bash` with `sudo MAXPANEL_BIND=127.0.0.1 bash`.
+Open the [MaxPanel v0.4.0 release notes](https://github.com/ctrlActrlV/MaxPanel/releases/tag/v0.4.0). Restrict TCP 8443 at the provider firewall first. Copy the single shell command from that version's notes into the server terminal. It needs curl, ca-certificates, sha256sum and sudo. If you are already root, replace `sudo bash` with `bash`. To listen only on loopback, replace `sudo bash` with `sudo MAXPANEL_BIND=127.0.0.1 bash`.
 
 The command downloads the tagged installer over HTTPS into a temporary file. A failed download or checksum mismatch stops installation before sudo. The installer checks the binary for the detected architecture before activation. The command and its digest come from the same publisher. Verify the publisher, repository and release. For an independent check against the GitHub workflow identity, see the public source repository's RELEASING.md.
 
 ## Install from a local file
 
-Copy the universal installer to your server. Run the following command from its directory.
+Download `maxpanel-v0.4.0.run` and `SHA256SUMS.txt` from the same release. Verify the installer against its checksum, then copy it to your server.
 
 ```sh
-sudo bash maxpanel-v0.3.3.run
+sudo bash maxpanel-v0.4.0.run
 ```
 
 If you have the ZIP instead, extract it and run `sudo bash ./install.sh` in the extracted folder.
@@ -27,7 +27,7 @@ MaxPanel leaves local and provider firewall rules alone. On a server with custom
 For a tunnel-only installation with SSH on port 2222, run these commands, first on the server and then on your workstation.
 
 ```sh
-sudo MAXPANEL_BIND=127.0.0.1 MAXPANEL_PORT=9443 MAXPANEL_SSH_PORT=2222 bash maxpanel-v0.3.3.run
+sudo MAXPANEL_BIND=127.0.0.1 MAXPANEL_PORT=9443 MAXPANEL_SSH_PORT=2222 bash maxpanel-v0.4.0.run
 ssh -N -L 9443:127.0.0.1:9443 -p 2222 user@server
 ```
 
@@ -39,6 +39,12 @@ Treat panel access like administrative access to the host.
 ## First website
 
 Select **Websites**, then **Add website**. Choose the site type and enter the primary domain and any aliases. See [the hosting guide](HOSTING.md) for deployment, software choices, certificates and site backups.
+
+## Upgrading to v0.4.0
+
+Back up the panel and each website before upgrading. Keep SSH open. For a GitHub installation, run `sudo maxpanel-ctl update` to follow the latest release or use the pinned command in the v0.4.0 release notes. For an offline installation, run the verified v0.4.0 installer again. No database migration is required.
+
+Reload the panel and sign in. **Overview** is the new landing page. Open **Websites** to find all sites and server components. Check a live page on each site and confirm the version shown in the panel.
 
 ## Upgrading to v0.3.3
 
