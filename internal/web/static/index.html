@@ -12,6 +12,8 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/hosting.css">
   <script defer src="/dashboard.js"></script>
+  <script defer src="/files.js"></script>
+  <script defer src="/setup.js"></script>
   <script defer src="/hosting.js"></script>
   <script defer src="/app.js"></script>
 </head>
@@ -75,7 +77,6 @@
       <section id="websites" hidden>
         <div id="hosting-job" role="status" hidden></div>
         <div id="hosting-content"></div>
-        <dialog id="creator" aria-labelledby="create-title"></dialog>
       </section>
       <section id="databases" hidden></section>
       <section id="backups" hidden></section>
@@ -155,15 +156,23 @@
         <p role="status" id="service-count"></p>
         <div id="service-list" class="rows"></div>
       </section>
+      <section id="journal" hidden>
+        <div class="heading"><h1 id="journal-name"></h1><a href="#services">All services</a></div>
+        <article>
+          <div class="heading"><h2>Last 100 journal entries</h2><button id="journal-refresh">Refresh logs</button></div>
+          <pre id="logs" tabindex="0" role="status"></pre>
+        </article>
+      </section>
       <section id="firewall" hidden>
         <div class="heading"><h1>Firewall</h1><button id="firewall-refresh">Refresh firewall</button></div>
         <article>
           <div class="heading"><h2 id="ufw" role="status">Checking UFW…</h2><button id="toggle" hidden></button></div>
           <p id="fw-help"></p>
+          <p>New rules apply to all source addresses. Use SSH for rules limited to one IP. Websites typically need TCP ports 80 and 443. Check your provider’s firewall separately.</p>
           <form id="rule" class="line filters" hidden>
             <label>Action<select name="action"><option value="allow">Allow</option><option value="deny">Deny</option></select></label>
             <label>Port<input type="number" name="port" min="1" max="65535" required></label>
-            <label>Protocol<select name="proto"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="any">Both</option></select></label>
+            <label>Protocol<select name="proto"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="any">TCP and UDP</option></select></label>
             <button class="primary">Add rule</button>
           </form>
           <div class="rows" id="rules"></div>
@@ -181,7 +190,7 @@
               <button id="configure"></button>
             </form>
             <form id="verify" hidden>
-              <p>Enter this key in your authenticator app. Verify the code within 10 minutes. Wait for the next code before signing in.</p>
+              <p>Store this key privately in your authenticator app. Never share it. Verify the code within 10 minutes. Wait for the next code before signing in.</p>
               <code id="secret"></code>
               <label>Authenticator code<input name="code" autocomplete="one-time-code" pattern="[0-9]{6}" inputmode="numeric" maxlength="6" required></label>
               <div class="line"><button class="primary">Verify and enable</button><button type="button" id="cancel-setup">Cancel</button></div>
@@ -197,7 +206,16 @@
           </article>
         </div>
         <article>
-          <div class="heading"><h2>Recent activity</h2><button id="audit-refresh">Refresh activity</button></div>
+          <h2>Account recovery</h2>
+          <p>Keep SSH or provider console access available. If you lose your authenticator, run <code>sudo maxpanel-ctl reset-totp</code> on the server. A password reset keeps two-factor authentication enabled.</p>
+          <a href="#activity">Review account activity</a>
+        </article>
+      </section>
+      <section id="history" hidden>
+        <div class="heading"><h1>Recent activity</h1><a href="#security">Account security</a></div>
+        <div id="activity-job" hidden></div>
+        <article>
+          <div class="heading"><h2>Account history</h2><button id="audit-refresh">Refresh activity</button></div>
           <div id="audit" class="rows" role="status"></div>
         </article>
       </section>
@@ -212,7 +230,6 @@
   <dialog id="dialog" aria-labelledby="title">
     <h2 id="title"></h2>
     <p id="detail"></p>
-    <pre id="logs" tabindex="0" hidden></pre>
     <form method="dialog" class="line"><button value="cancel" id="cancel" autofocus>Cancel</button><button id="confirm" value="ok">Confirm</button></form>
   </dialog>
   <div id="toast" role="status"></div>

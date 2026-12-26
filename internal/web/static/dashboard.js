@@ -106,32 +106,11 @@ const Dashboard = (() => {
       if (session === toolSession) $("results").append(node("p","Website search unavailable. Reopen search to retry.","bad"));
     }
   }
-  async function activity() {
-    const session = openTools("Recent activity", false);
-    text("results","Reading activity…");
-    try {
-      const {entries} = await api("audit");
-      if (session !== toolSession) return;
-      const view = action("View account security", () => { $("tools").close(); location.hash = "security"; });
-      const rows = entries.slice(0,6).map(e => group("event",
-        node("strong", e.action.replaceAll("_"," ") + " " + (e.target || "")),
-        node("p", new Date(e.timestamp).toLocaleString() + " · " + e.status.replaceAll("_"," "))));
-      const job = Hosting.job();
-      if (job?.running || job?.error) {
-        rows.unshift(action(job.error || job.step, () => { $("tools").close(); Hosting.jump(job.id); }, job.error ? "bad" : ""));
-      }
-      if (!rows.length) rows.push(node("p","No recorded activity yet."));
-      $("results").replaceChildren(...rows,view);
-    } catch (err) {
-      if (session === toolSession) text("results",err.message);
-    }
-  }
-
   function setup() {
     for (const a of document.querySelectorAll("nav a")) {
       a.dataset.label = a.textContent;
       a.onclick = () => {
-        if (location.hash === a.hash) navigate();
+        if (location.hash === a.hash && !Hosting.dirty()) navigate();
       };
     }
     document.querySelector(".skip").onclick = event => {
@@ -162,7 +141,7 @@ const Dashboard = (() => {
     matchMedia("(max-width: 1000px)").onchange = closeMenu;
     $("tools-close").onclick = () => $("tools").close();
     $("tools").onclose = () => { toolSession++; $("results").replaceChildren(); $("query").value = ""; };
-    $("activity").onclick = activity;
+    $("activity").onclick = () => go("activity");
     $("find").onclick = find;
     $("add-site").onclick = () => Hosting.jump(null, "new");
     document.addEventListener("keydown", e => {
