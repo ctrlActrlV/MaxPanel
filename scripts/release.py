@@ -8,7 +8,7 @@ import subprocess
 import tarfile
 import zipfile
 
-version = os.environ.get("VERSION", "v0.3.3")
+version = os.environ.get("VERSION", "v0.4.0")
 repo = os.environ.get("GITHUB_REPOSITORY", "")
 if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version):
     raise SystemExit("Use a version like v0.3.3")
