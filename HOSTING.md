@@ -8,6 +8,8 @@ The panel uses the local package manager. Creating a site can install packages a
 
 ## Publish a website
 
+In the v0.4.0 dashboard you can start from **Overview** or **Websites**. Search by domain or alias with **Ctrl K** or **Command K**. **Databases** and **Backups** open the corresponding controls for a selected website. The connection column shows the configured protocol. Check certificate renewal under **Manage → Domains**.
+
 1. Open **Websites → Add website**. Choose the type, enter the primary domain and add any aliases separated by commas. Use ASCII or punycode names without schemes or paths.
 2. At your DNS provider, point the A record for each name to the server's public IPv4 address. Remove stale AAAA records if the server does not serve IPv6. You can set up a website before DNS propagates.
 3. Choose the runtime and database settings, then select **Create website**. Keep the server online while the background task finishes. Refresh the Websites screen to recover progress after navigation. One change runs at a time.
@@ -51,7 +53,7 @@ Create a website backup before deploying changes. Backups are stored in /var/lib
 
 **Restore** restores the content and imports the saved database tables for that site. It creates a recovery backup first. It does not revert runtime settings, aliases, passwords, certificates or tables absent from the dump. Verify application credentials after a database password change. A failed SQL import can require manual cleanup of objects the import added. The panel backup command saves site metadata and database credentials separately from website backups.
 
-On v0.3.3, an active Node.js or Python app must start listening before the restore discards the previous files. If startup, PHP reload or database import fails, MaxPanel attempts to recover the previous files and reimport the tables from the automatic backup. A paused app stays stopped until you resume it. Verify the site and database after any failure, especially if the log also reports a recovery error. Keep an independent copy of important data.
+Since v0.3.3, an active Node.js or Python app must start listening before the restore discards the previous files. If startup, PHP reload or database import fails, MaxPanel attempts to recover the previous files and reimport the tables from the automatic backup. A paused app stays stopped until you resume it. Verify the site and database after any failure, especially if the log also reports a recovery error. Keep an independent copy of important data.
 
 **Delete website** requires the exact domain and creates a final local backup. It removes the managed configuration, account, files and attached database. Keep the site ID to find the remaining archive on disk. For migration or a deleted site, create a replacement, restore files to its web root under its new account, import SQL into the new database and update credentials. Monitor disk usage and remove expired backups. Panel removal keeps served websites. Purging the panel removes retained backups and is refused while a site remains registered.
 

@@ -1,4 +1,4 @@
-VERSION ?= v0.3.3
+VERSION ?= v0.4.0
 export VERSION
 
 .PHONY: build test vet release clean

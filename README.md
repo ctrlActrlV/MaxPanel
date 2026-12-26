@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="internal/web/static/mark.svg" width="72" height="72" alt="">
+  <img src="internal/web/static/mark.svg" width="82" height="72" alt="">
 </p>
 
 <h1 align="center">MaxPanel</h1>
@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ctrlActrlV/MaxPanel/releases/tag/v0.3.3">Get v0.3.3</a> ·
+  <a href="https://github.com/ctrlActrlV/MaxPanel/releases/tag/v0.4.0">Get v0.4.0</a> ·
   <a href="INSTALL.md">Installation</a> ·
   <a href="HOSTING.md">Hosting guide</a> ·
   <a href="SECURITY.md">Security</a> ·
@@ -23,24 +23,28 @@ The dashboard runs from one Go binary. It needs no separate panel database, Dock
 > [!IMPORTANT]
 > MaxPanel is for **one administrator managing trusted websites**. The panel runs as root. Use a dedicated management hostname and restrict TCP **8443** to your IP or a private network before installing. Keep SSH access available.
 
-[MaxPanel v0.3.3](CHANGELOG.md#v033) keeps the previous files until the restored application starts and gives UFW more time to apply changes on slower servers. [Read the upgrade steps](INSTALL.md#upgrading-to-v033) before updating an existing server.
+**[MaxPanel v0.4.0](CHANGELOG.md#v040)** opens on the V1 dashboard. Check resource usage, add a website or jump to a database or backup. Press **Ctrl K** or **Command K** to search for a domain, alias or tool.
+
+[Install in one command](#install-in-one-command) · [Upgrade an existing server](INSTALL.md#upgrading-to-v040) · [Light theme](docs/overview-light.png) · [Mobile view](docs/mobile.png)
+
+![MaxPanel V1 dashboard with CPU and memory history, disk usage and website controls](docs/overview.png)
 
 ## Install in one command
 
 Start with a fresh systemd server, working APT sources, `curl`, CA certificates and `sudo`. MaxPanel builds are available for AMD64, ARM64, ARMv7 and ARMv6. Website packages vary by OS and CPU.
 
-Run this command over SSH to install **MaxPanel v0.3.3**. If you are already root, replace `sudo bash` with `bash`.
+Run this command over SSH to install **MaxPanel v0.4.0**. If you are already root, replace `sudo bash` with `bash`.
 
 ```sh
-(f=$(mktemp /tmp/maxpanel.XXXXXXXX) && trap 'rm -f -- "$f"' EXIT && curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize 262144 https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.3.3/install.sh -o "$f" && echo "4f5838cd68d3ab82edfc274b2f807235f3d8e9fa85d8a538bac84cbed3511ea8  $f" | sha256sum -c --status - && sudo bash "$f")
+(f=$(mktemp /tmp/maxpanel.XXXXXXXX) && trap 'rm -f -- "$f"' EXIT && curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize 262144 https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.4.0/install.sh -o "$f" && echo "4b30b60585fd2b611a94d9700dd3c238a4b5221966bdf94c1da47572f429ad0f  $f" | sha256sum -c --status - && sudo bash "$f")
 ```
 
-The command checks the installer’s SHA-256 before running it with `sudo`. The installer selects the binary for your CPU, checks its digest and enables MaxPanel and Nginx. You can also [inspect the installer](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.3.3/install.sh) and [review the build attestations](https://github.com/ctrlActrlV/MaxPanel/attestations).
+The command checks the installer’s SHA-256 before running it with `sudo`. The installer selects the binary for your CPU, checks its digest and enables MaxPanel and Nginx. You can also [inspect the installer](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.4.0/install.sh) and [review the build attestations](https://github.com/ctrlActrlV/MaxPanel/attestations).
 
-For an offline installation, download the [universal installer](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.3.3/maxpanel-v0.3.3.run) and compare its SHA-256 against the [checksums](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.3.3/SHA256SUMS.txt). Run the installer from its directory.
+For an offline installation, download the [universal installer](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.4.0/maxpanel-v0.4.0.run) and compare its SHA-256 against the [checksums](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.4.0/SHA256SUMS.txt). Run the installer from its directory.
 
 ```sh
-sudo bash maxpanel-v0.3.3.run
+sudo bash maxpanel-v0.4.0.run
 ```
 
 The offline installer defers Nginx until the first site. See [installation options](INSTALL.md) for a custom port, a loopback-only listener, SSH tunneling and upgrades.
@@ -80,7 +84,7 @@ The [hosting guide](HOSTING.md) covers aliases, runtime changes, databases, appl
 
 Start with static sites or a small proxy. The panel’s systemd unit limits it to 64 MiB and half of one CPU core. The operating system, databases and hosted applications consume additional memory. Check **Overview** before adding services.
 
-In a 512 MiB Debian 12 guest with real systemd and Nginx, MaxPanel used about 9 MiB of resident memory after a site backup. A separate 512 MiB container served all six hosting types during a short synthetic test. Actual capacity depends on your sites, extensions and traffic. ARM builds were checked under emulation.
+In a two-minute test of the v0.4.0 candidate, a 512 MiB Debian container with swap disabled served 3,596 requests across six small sample sites. The panel itself peaked at 16.9 MiB of resident memory during traffic. The container used preinstalled packages and a tuned database. Your capacity depends on application traffic, databases and plugins. ARM checks used emulation.
 
 ## Maintenance
 
