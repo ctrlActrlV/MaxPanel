@@ -155,6 +155,7 @@ func (m *Manager) restore(s Site, id string) (err error) {
 			return err
 		}
 	}
+	restart := s.App() && !s.Paused
 	if !s.Paused {
 		paused := s
 		paused.Paused = true
@@ -162,29 +163,57 @@ func (m *Manager) restore(s Site, id string) (err error) {
 			return err
 		}
 		defer func() { err = errors.Join(err, publish(s)) }()
-		if s.App() {
+		if restart {
 			if err = stopApp(s); err != nil {
 				return err
 			}
-			defer func() { err = errors.Join(err, setupRuntime(s)) }()
+			defer func() {
+				// Restart the original app if the swap or activation failed.
+				if restart {
+					err = errors.Join(err, setupRuntime(s))
+				}
+			}()
 		}
 	}
+	// Keep the working tree until the restored runtime has actually started.
 	old := s.Home() + "/.previous-" + random(6)
-	if err = os.Rename(s.Root(), old); err != nil {
+	return swapContent(s.Root(), staging, old, func() error {
+		if s.Database {
+			if err := m.restoreDB(s, id); err != nil {
+				return err
+			}
+		}
+		if s.PHP() {
+			return reloadPHP(s.Runtime)
+		}
+		if restart {
+			if err := setupRuntime(s); err != nil {
+				return errors.Join(err, stopApp(s))
+			}
+			restart = false
+		}
+		return nil
+	}, func() error {
+		var rollback error
+		if s.Database {
+			rollback = m.restoreDB(s, previous)
+		}
+		if s.PHP() {
+			rollback = errors.Join(rollback, reloadPHP(s.Runtime))
+		}
+		return rollback
+	})
+}
+
+func swapContent(root, staging, old string, activate, recoverState func() error) error {
+	if err := os.Rename(root, old); err != nil {
 		return err
 	}
-	if err = os.Rename(staging, s.Root()); err != nil {
-		return errors.Join(err, os.Rename(old, s.Root()))
+	if err := os.Rename(staging, root); err != nil {
+		return errors.Join(err, os.Rename(old, root))
 	}
-	if s.Database {
-		if err = m.restoreDB(s, id); err != nil {
-			return errors.Join(err, os.Rename(s.Root(), staging), os.Rename(old, s.Root()), m.restoreDB(s, previous))
-		}
-	}
-	if s.PHP() {
-		if err = reloadPHP(s.Runtime); err != nil {
-			return err
-		}
+	if err := activate(); err != nil {
+		return errors.Join(err, os.Rename(root, staging), os.Rename(old, root), recoverState())
 	}
 	return os.RemoveAll(old)
 }
