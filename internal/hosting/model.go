@@ -71,12 +71,33 @@ type Request struct {
 	Confirm  string   `json:"confirm"`
 	Module   string   `json:"module"`
 }
+
+// Keep Error compatible with older clients. Index is zero-based in the submitted aliases.
+type fieldError struct {
+	error
+	field string
+	index *int
+}
+
+func invalid(field string, err error) error { return &fieldError{error: err, field: field} }
+
+func invalidName(position int, err error) error {
+	if position == 0 {
+		return invalid("domain", err)
+	}
+	i := position - 1
+	return &fieldError{error: err, field: "aliases", index: &i}
+}
+
 type Job struct {
-	Action  string `json:"action"`
-	Running bool   `json:"running"`
-	Step    string `json:"step"`
-	Error   string `json:"error,omitempty"`
-	ID      string `json:"id,omitempty"`
+	Operation string `json:"operation,omitempty"`
+	Field     string `json:"field,omitempty"`
+	Index     *int   `json:"index,omitempty"`
+	Action    string `json:"action"`
+	Running   bool   `json:"running"`
+	Step      string `json:"step"`
+	Error     string `json:"error,omitempty"`
+	ID        string `json:"id,omitempty"`
 }
 type Manager struct {
 	dir        string
@@ -244,7 +265,7 @@ func domain(raw string) (string, error) {
 }
 func (m *Manager) names(s *Site, primary string, aliases []string) error {
 	if len(aliases) > 15 {
-		return errors.New("use at most 15 aliases")
+		return invalidName(16, errors.New("use at most 15 aliases"))
 	}
 	sites, err := m.sites()
 	if err != nil {
@@ -262,10 +283,10 @@ func (m *Manager) names(s *Site, primary string, aliases []string) error {
 	for i, raw := range append([]string{primary}, aliases...) {
 		n, e := domain(raw)
 		if e != nil {
-			return e
+			return invalidName(i, e)
 		}
 		if taken[n] {
-			return fmt.Errorf("%s already belongs to a site or appears twice", n)
+			return invalidName(i, fmt.Errorf("%s already belongs to a site or appears twice", n))
 		}
 		taken[n] = true
 		if i == 0 {
@@ -304,33 +325,42 @@ func (m *Manager) plan(req Request) (Site, error) {
 		return s, err
 	}
 	if (req.TLS || s.Kind == "wordpress") && !validEmail(req.Email) {
-		return s, errors.New("provide a valid email address")
+		return s, invalid("email", errors.New("provide a valid email address"))
 	}
 	switch s.Kind {
 	case "static":
 	case "php", "wordpress":
 		if req.Runtime != "" && !phpVersion.MatchString(req.Runtime) {
-			return s, errors.New("select a supported PHP version")
+			return s, invalid("runtime", errors.New("select a supported PHP version"))
 		}
 		s.Runtime = req.Runtime
 		if s.Kind == "wordpress" {
-			if !regexp.MustCompile(`^[a-zA-Z0-9_.-]{3,48}$`).MatchString(req.Admin) || len(req.Password) < 12 || len(req.Password) > 256 || len(req.Title) > 150 {
-				return s, errors.New("WordPress needs a valid administrator name and a password of 12 to 256 bytes")
+			field := ""
+			switch {
+			case !regexp.MustCompile(`^[a-zA-Z0-9_.-]{3,48}$`).MatchString(req.Admin):
+				field = "admin"
+			case len(req.Password) < 12 || len(req.Password) > 256:
+				field = "password"
+			case len(req.Title) > 150:
+				return s, invalid("title", errors.New("use a title of at most 150 bytes"))
+			}
+			if field != "" {
+				return s, invalid(field, errors.New("WordPress needs a valid administrator name and a password of 12 to 256 bytes"))
 			}
 		}
 	case "node", "python":
 		first, err := entry(s.Kind, req.Entry)
 		if err != nil {
-			return s, err
+			return s, invalid("entry", err)
 		}
 		s.Entry = first
 		if s.Kind == "node" && !validNode(req.Runtime) {
-			return s, errors.New("select an available Node.js version")
+			return s, invalid("runtime", errors.New("select an available Node.js version"))
 		}
 		s.Runtime = req.Runtime
 	case "proxy":
 		if !m.allowedPort(req.Port) {
-			return s, errors.New("choose an application port from 1024 to 65535 outside management and database ports")
+			return s, invalid("port", errors.New("choose an application port from 1024 to 65535 outside management and database ports"))
 		}
 		sites, err := m.sites()
 		if err != nil {
@@ -338,7 +368,7 @@ func (m *Manager) plan(req Request) (Site, error) {
 		}
 		for _, other := range sites {
 			if other.App() && other.Port == req.Port {
-				return s, errors.New("this port belongs to another website")
+				return s, invalid("port", errors.New("this port belongs to another website"))
 			}
 		}
 		s.Port = req.Port
@@ -378,7 +408,7 @@ func (m *Manager) Start(req Request, done func(string, bool)) error {
 		return err
 	}
 	m.mu.Lock()
-	m.job = Job{Running: true, Action: req.Action, Step: "Preparing changes"}
+	m.job = Job{Operation: random(8), Running: true, Action: req.Action, Step: "Preparing changes"}
 	m.mu.Unlock()
 	go func() {
 		defer end()
@@ -389,10 +419,18 @@ func (m *Manager) Start(req Request, done func(string, bool)) error {
 		m.job.Running = false
 		m.job.ID = id
 		if err != nil {
-			m.job.Error = err.Error()
+			m.job.fail(err)
 		} else {
 			m.job.Step = "Completed"
 		}
 	}()
 	return nil
+}
+
+func (j *Job) fail(err error) {
+	j.Error = err.Error()
+	var issue *fieldError
+	if errors.As(err, &issue) {
+		j.Field, j.Index = issue.field, issue.index
+	}
 }
