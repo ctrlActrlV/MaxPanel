@@ -58,18 +58,46 @@ async function run() {
     await snap("setup");
     await input("signin", "token", process.env.MP_TEST_TOKEN);
     await signIn(initial);
-    await wait("#process-list tr");
+    await wait("#top-processes .line");
+    assert.equal(await page.locator("nav a[data-hosting]:visible").count(),0);
+    for (const path of ["mark.svg","server.svg","icons.svg","favicon.ico","favicon.svg","apple-touch-icon.png","app-192.png","app-512.png","manifest.webmanifest"]) {
+      const asset = await page.request.get(url + "/" + path);
+      assert.equal(asset.status(),200,path);
+      if (path.endsWith(".svg")) assert.match(asset.headers()["content-type"],/image\/svg/);
+    }
     // Two 5-second samples are needed for a line, even when CPU usage is flat.
     await page.waitForSelector("#cpu-line[d^=M][d*=' L']", { state: "attached", timeout: 18000 });
     await snap("overview");
+    await page.selectOption("#period","60");
+    await wait("#axis span:text('1m')");
+    await page.focus("#chart");
+    await page.keyboard.press("ArrowLeft");
+    await wait("#sample");
+    await page.keyboard.press("Escape");
+    await page.selectOption("#period","300");
+    await click("#theme");
+    await wait("html.light");
+    await snap("light");
+    await click("#theme");
+    await page.keyboard.press("Control+k");
+    await page.fill("#query","process");
+    await page.keyboard.press("Enter");
+    await wait("#process-list tr");
+    await click("#process-refresh");
+    await wait("#process-list tr");
+    await click("#activity");
+    await wait("#results .event");
+    await click("#tools-close");
+    await click('nav a[href="#overview"]');
     await click("#pause");
     await wait("#pause:text('Resume')");
     await click("#pause");
     for (const w of [1366, 1024, 768, 390, 320]) {
       await page.setViewportSize({width:w, height:900});
-      for (const section of ["services","firewall","security","overview"]) {
-        await click('a[href="#' + section + '"]');
-        await wait({services:"#service-list button",firewall:"#rules button",security:"#audit > div",overview:"#process-list tr"}[section]);
+      for (const section of ["services","firewall","security","processes","overview"]) {
+        if (await page.isVisible("#menu")) await click("#menu");
+        await click('nav a[href="#' + section + '"]');
+        await wait({services:"#service-list button",firewall:"#rules button",security:"#audit > div",processes:"#process-list tr",overview:"#top-processes .line"}[section]);
         await fits(section + " " + w);
         if (w === 390) await snap(section + "-mobile");
       }
@@ -104,7 +132,7 @@ async function run() {
       assert(Date.now() - started >= 31000, "the synthetic firewall delay was not exercised");
       console.log("PASS slow UFW toggle beyond the normal client and server deadlines");
     }
-    await click('a[href="#security"]');
+    await click('nav a[href="#security"]');
     await input("password","current_password",initial);
     await input("password","new_password",password);
     await click("#password button");
