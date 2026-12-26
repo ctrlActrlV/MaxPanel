@@ -5,6 +5,9 @@ case "$1" in
     echo "[ 1] 22/tcp       ALLOW IN    Anywhere"
     echo "[ 2] 443/tcp      ALLOW IN    Anywhere" ;;
   show) printf 'ufw allow 22/tcp\nufw allow 8443/tcp\n' ;;
-  allow|deny|--force|disable) exit 0 ;;
+  disable)
+    if [[ ${MP_TEST_SLOW_UFW:-0} == 1 ]]; then sleep 32; fi
+    exit 0 ;;
+  allow|deny|--force) exit 0 ;;
   *) exit 2 ;;
 esac
