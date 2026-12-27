@@ -14,7 +14,7 @@ async function run() {
   const existing = {id:"mp000000000001",domain:"one.example.com",aliases:["taken.example.com"],kind:"static"};
   const created = {id:"mp000000000002",domain:"shop.example.com",aliases:[],kind:"php",runtime:"8.2"};
   let data = {sites:[existing],modules:{nginx:true},job:{},php:[],node:[],node_releases:["24"],php_releases:["8.4","8.2"]};
-  const api = {status:{authenticated:true,username:"tester",hosting:true,version:"v0.5.0"},hosting:data,"hosting/details":{path:"/srv/example",backups:[]}};
+  const api = {status:{authenticated:true,username:"tester",hosting:true,version:"v0.5.1"},hosting:data,"hosting/details":{path:"/srv/example",backups:[]}};
   let finish = false, unavailable = false, saves = 0;
   const others = Array.from({length:30},(_,i)=>({...existing,id:"mp"+String(100+i).padStart(12,"0"),domain:"test"+i+".example.com",aliases:[]}));
   const folder = process.env.MP_SCREENSHOTS;
@@ -54,6 +54,11 @@ async function run() {
     if (endpoint === "hosting" && finish) {
       data.job={operation:"second",action:"create",id:created.id,error:"Certificate validation failed"};
       data.sites=[existing,created,...others];
+    }
+    if (endpoint === "hosting/details" && url.searchParams.has("certificate")) {
+      assert.equal(url.searchParams.get("certificate"),"1");
+      assert.equal(url.searchParams.get("id"),created.id);
+      return r.fulfill({json:{...api[endpoint], certificate:created.status}});
     }
     return r.fulfill({json:api[endpoint] || {}});
   });
@@ -153,6 +158,38 @@ async function run() {
       assert.deepEqual(created.aliases,[name]);
     }
     assert.equal(saves,3);
+    created.tls=true;
+    created.email="admin@example.test";
+    data.job={};
+    const readOnly = posts.length;
+    for (const [state,timer,match,check] of [
+      ["current","active","covers all saved domains","renewal timer is active"],
+      ["expired","inactive","has expired","timer is inactive"],
+      ["mismatch","not_enabled","does not cover","may stop after a reboot"],
+      ["future","unknown","not valid yet","Could not verify"],
+      ["unreadable","unknown","Could not read","Could not verify"]
+    ]) {
+      const expiry = new Date(Date.now() + (state==="expired" ? -2 : 45) * 86400000).toISOString();
+      created.status={state,timer,expires:state==="unreadable" ? "" : expiry};
+      await page.reload();
+      await b("Run Certbot").waitFor();
+      const panel = page.locator("#hosting-content article").filter({hasText:"HTTPS certificate"});
+      const report = await panel.innerText();
+      assert(report.includes(match) && report.includes(check),report);
+      assert.equal(report.includes("(local time)"),state!=="unreadable");
+      for (const width of [320,390,768,1024,1366]) {
+        await page.setViewportSize({width,height:900});
+        await fits();
+        if (state==="current" && width===1366) await snap("certificate");
+        await page.click("#theme");
+        await fits();
+        if (state==="expired" && width===390) await snap("certificate-warning-phone");
+        await page.click("#theme");
+      }
+    }
+    assert.equal(posts.length,readOnly);
+    assert.equal(saves,3);
+    console.log("PASS read-only Domains, certificate and renewal states, 5 widths and both themes");
     await page.setViewportSize({width:1366,height:850});
     await page.goto(host+"#websites/"+created.id+"/database");
     await b("Create database").waitFor();

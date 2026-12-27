@@ -12,7 +12,14 @@ esac
 mkdir seed
 printf '%s\n' "${MP_VM_ARCH:-amd64}" >seed/architecture
 cp /tests/guest.sh seed/user-data
-if [[ ${MP_GUEST_ACME:-0} == 1 ]]; then cp /tests/guest_acme.py seed/; fi
+case "${MP_GUEST_ACME:-0}" in
+  0) ;;
+  1|calendar)
+    cp /tests/guest_acme.py seed/
+    if [[ $MP_GUEST_ACME == calendar ]]; then touch seed/calendar; fi ;;
+  *) echo "Use 0, 1 or calendar for MP_GUEST_ACME" >&2; exit 2 ;;
+esac
+if [[ ${MP_GUEST_ACCESS:-0} == 1 ]]; then cp /tests/guest_access.py seed/; fi
 if [[ ${MP_GUEST_DATABASE:-0} == 1 ]]; then touch seed/cold-db; fi
 mkdir -p seed/pkgs
 cp /tmp/pkgs/*.deb seed/pkgs/

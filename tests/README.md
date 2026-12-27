@@ -154,3 +154,26 @@ MP_GUEST_ACME=1 MP_GUEST_DATABASE=1 bash /tests/vm.sh /tmp/debian-13-genericclou
 
 - `MP_GUEST_ACME=1` stages a private Pebble test. Inside the VM, Certbot uses a local directory endpoint and a private CA bundle. The test checks the certificate Nginx serves, runs the renewal service before the certificate is due, then brings the renewal window and the systemd timer forward. The serial must change while the site is paused. The test changes only guest configuration and does not use a public CA or public DNS.
 - `MP_GUEST_DATABASE=1` installs PHP and MariaDB using the panel's package jobs, checks the live database settings and restores a database row on a PHP site. It requires the distribution metapackages above. Leave it off for the smaller Debian 12 PHP-only fixture.
+
+
+## Access recovery and calendar renewal
+
+Use the Debian 13 cloud VM setup above. Stage `openssh-server` and `openssh-client` along with `nginx ca-certificates ufw openssl pebble certbot`. The Debian 13 genericcloud image already includes the SSH service and iproute2. Keep the VM on restricted user networking. Only the seed created by vm.sh may run these guest tests. Do not run guest.sh on the emulator host.
+
+```sh
+MP_GUEST_ACME=calendar MP_GUEST_ACCESS=1 bash /tests/vm.sh /tmp/debian-13-genericcloud-amd64.qcow2 /release
+```
+
+- **Calendar renewal** requires a candidate with the certificate details API. A private Pebble issuer grants a 90-day certificate for a synthetic name. Compare the additional `certificate=1` detail with the HTTPS peer. Certbot should skip the early check. The VM removes the timer's random delay of up to 12 hours, retains Debian's calendar and Certbot's expiry policy, then advances its own clock to just before noon on day 70. The timer must fire, and Nginx must present a new trusted serial while the website is paused. The guest restores its clock before deleting the site. This is an emulation of elapsed time.
+- **Access recovery** requires the v0.5.1 helper. A private network namespace first reaches the panel from an allowed address. After the client moves to another test address, direct HTTPS must fail. A guest-only, non-admin SSH identity exercises the exact loopback tunnel settings printed by `maxpanel-ctl doctor`. A separate test filter then blocks the SSH and panel ports together. The guest's independent control path removes that filter and verifies both ports again. No outside user, provider console or public firewall participates.
+
+## Public renewal evidence
+
+For a site you administer, use a separate client with Python 3, a trusted CA store and direct access to the origin website. Replace the example hostname with your own. Run the first line after issuance. Run the second after a normal scheduled renewal.
+
+```sh
+python3 tests/check_certificate.py shop.example.com --record first.json
+python3 tests/check_certificate.py shop.example.com --compare first.json
+```
+
+Each command checks a single TLS connection on 443 with hostname and chain verification. It never starts Certbot or changes server configuration. Keep the baseline outside the checkout. The tool refuses to overwrite it. Compare returns 0 for a different leaf with a later expiry, 2 for the same leaf and 1 for a failed check. Argument errors also use 2, so read the message. A proxy or CDN can supply its own certificate. Compare with the origin's certificate and the successful scheduled service log before attributing the change to Certbot.

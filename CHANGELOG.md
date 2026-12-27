@@ -1,5 +1,15 @@
 # MaxPanel release notes
 
+## v0.5.1
+
+- **Check HTTPS before requesting a certificate.** Open **Websites → Manage → Domains** to see the local certificate’s expiry, whether it covers every saved domain and whether the Certbot renewal timer is active. The page reads local information on demand. Use **Run Certbot** to contact the certificate authority.
+- **Recover panel access over SSH.** Run `sudo maxpanel-ctl doctor` to check the service and verify local HTTPS. It prints an SSH tunnel command for your configured listener without changing firewall rules.
+- These checks add no background service or runtime dependency. The panel retains its 64 MiB service limit.
+
+[See the desktop and phone screenshots](https://github.com/ctrlActrlV/MaxPanel/blob/v0.5.1/README.md#check-a-website-certificate) · [Upgrade instructions](https://github.com/ctrlActrlV/MaxPanel/blob/v0.5.1/INSTALL.md#upgrading-to-v051)
+
+Back up the panel and websites before upgrading. Keep SSH open and wait for active jobs to finish. No database migration is required.
+
 ## v0.5.0
 
 - **Create a website on its own page.** Choose one of six types, enter a domain and review the runtime, packages, database and HTTPS settings before creating the site.

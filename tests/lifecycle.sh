@@ -12,6 +12,28 @@ test "$(stat -c %a /etc/maxpanel/tls/key.pem)" = 600
 token=$(maxpanel-ctl setup-token)
 test "${#token}" -ge 20
 maxpanel-ctl info
+state=$(sha256sum /etc/maxpanel/{tls/*.pem,maxpanel.conf} /var/lib/maxpanel/state.json)
+report=$(maxpanel-ctl doctor)
+[[ $report == *'Local HTTPS and version verified'* && $report != *"$token"* ]]
+[[ $report == *'127.0.0.1:9443:127.0.0.1:9443 -p 2222 user@server'* ]]
+[[ $report == *'only accepts local connections'* ]]
+[[ $state == "$(sha256sum /etc/maxpanel/{tls/*.pem,maxpanel.conf} /var/lib/maxpanel/state.json)" ]]
+cp /etc/maxpanel/maxpanel.conf /tmp/doctor.conf
+sed -i 's/^MP_PORT=.*/MP_PORT=bad/' /etc/maxpanel/maxpanel.conf
+if maxpanel-ctl doctor; then exit 1; fi
+sed -i 's/^MP_PORT=.*/MP_PORT=9444/' /etc/maxpanel/maxpanel.conf
+if maxpanel-ctl doctor; then exit 1; fi
+cp /tmp/doctor.conf /etc/maxpanel/maxpanel.conf
+maxpanel-ctl stop
+if maxpanel-ctl doctor; then exit 1; fi
+MAXPANEL_BIND=0.0.0.0 bash /release/offline.sh
+report=$(maxpanel-ctl doctor)
+[[ $report == *'127.0.0.1:9443:127.0.0.1:9443 -p 2222'* && $report == *'provider and host'* ]]
+MAXPANEL_BIND=127.0.0.2 bash /release/offline.sh
+report=$(maxpanel-ctl doctor)
+[[ $report == *'127.0.0.1:9443:127.0.0.2:9443 -p 2222'* ]]
+bash /release/offline.sh
+echo "PASS access checks, non-default bindings, custom ports, stopped service and invalid settings"
 # The panel must stay up if another process owns a website operation.
 (
   exec 7>>/var/lib/maxpanel/hosting/operation.lock

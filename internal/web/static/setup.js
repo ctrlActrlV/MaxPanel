@@ -1,7 +1,7 @@
 "use strict";
 
 // Shared by creation and Domains. The server still validates every submitted name.
-function websiteSetup({ catalog, site, field, check, form, hint, line, between, article, button,
+function websiteSetup({ catalog, site, certificate, field, check, form, hint, line, between, article, button,
   badge, runtimes, types, run, jump, show, report }) {
   const primary = field("Primary domain", "domain", site?.domain);
   const main = primary.querySelector("input");
@@ -166,10 +166,30 @@ function websiteSetup({ catalog, site, field, check, form, hint, line, between, 
     }, primary, names, dns, hint(site.tls ? "Saving requests a certificate for all listed domains. Check DNS before adding a new address." :
       "Removing an address stops this site from answering for it. Update DNS separately."));
     f.onpointerdown = keepTarget;
-    const https = form(site.tls ? "Check certificate" : "Enable HTTPS",
+    const https = form(site.tls ? "Run Certbot" : "Enable HTTPS",
       data => run("ssl",data,job => problem(https,job)),field("Certificate contact","email",site.email || "","email"));
-    return [article("Domains", f), article(site.tls ? "HTTPS configured" : "Set up HTTPS",
+    if (!site.tls) return [article("Domains", f), article("Set up HTTPS",
       hint("Let’s Encrypt checks every address. Verify DNS and inbound TCP ports 80 and 443 first. Certbot handles renewal."), https)];
+
+    const state = certificate?.state;
+    const expiry = certificate?.expires && new Date(certificate.expires);
+    const when = expiry && expiry.toLocaleString(undefined, {dateStyle:"medium",timeStyle:"short"});
+    const message = {
+      current:"The local certificate covers all saved domains.",
+      future:"The certificate is not valid yet. Check the server clock.",
+      mismatch:"The certificate does not cover every saved domain. Check DNS before running Certbot.",
+      expired:"The certificate has expired. Check DNS and HTTP access, then run Certbot."
+    }[state] || "Could not read the local certificate. Check the Certbot files on this server.";
+    const timer = {
+      active:"The Certbot renewal timer is active.",
+      inactive:"The Certbot timer is inactive. Check the timer on the server.",
+      not_enabled:"The Certbot timer is running but may stop after a reboot."
+    }[certificate?.timer] || "Could not verify the Certbot timer.";
+    const status = article("HTTPS certificate", node("p",message,state === "current" ? "" : "bad"));
+    if (when) status.append(hint((state === "expired" ? "Expired " : "Expires ") + when + " (local time)"));
+    status.append(node("p",timer,certificate?.timer === "active" ? "site-note" : "bad"),
+      hint("Certbot contacts the certificate authority and requests a certificate if needed."), https);
+    return [article("Domains", f), status];
   }
 
   const back = node("a", "Websites");

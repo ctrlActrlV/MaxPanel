@@ -43,7 +43,11 @@ func (m *Manager) Access(w http.ResponseWriter, r *http.Request) (any, error) {
 	case "/api/hosting/files":
 		return nil, m.files(w, r, s)
 	case "/api/hosting/details":
-		return map[string]any{"site": s, "path": s.Root(), "backups": m.backups(s)}, nil
+		details := map[string]any{"site": s, "path": s.Root(), "backups": m.backups(s)}
+		if s.TLS && q.Get("certificate") == "1" {
+			details["certificate"] = inspectCertificate(r.Context(), s)
+		}
+		return details, nil
 	case "/api/hosting/credentials":
 		if !s.Database {
 			return nil, errors.New("no database configured")

@@ -168,7 +168,7 @@ HELPER
         if [[ -t 1 ]]; then printf 'One-time setup token  %s\n' "$token"; fi
         printf 'Get the unused token with sudo maxpanel-ctl setup-token\n'
       fi
-      printf 'Check status with sudo maxpanel-ctl status\n'
+      printf 'Check access with sudo maxpanel-ctl doctor\n'
       return
     fi
     sleep 1
