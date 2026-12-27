@@ -20,6 +20,41 @@ case "${1:-help}" in
     token=$("$bin" --setup-token)
     printf '%s\n' "${token:-Administrator already configured.}"
     ;;
+  doctor)
+    [[ -r $config ]] || { echo "Missing $config. Check the installation." >&2; exit 1; }
+    bind=$(setting MP_BIND)
+    port=$(setting MP_PORT)
+    sshport=$(setting MP_SSH)
+    valid_port() { [[ $1 =~ ^[1-9][0-9]{0,4}$ ]] && (( $1 <= 65535 )); }
+    if [[ ! $bind =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || ! valid_port "$port" || ! valid_port "$sshport"; then
+      echo "Check MP_BIND, MP_PORT and MP_SSH in $config." >&2
+      exit 1
+    fi
+    "$bin" --version
+    printf 'Configured listener %s:%s\n' "$bind" "$port"
+    if ! systemctl is-active --quiet maxpanel; then
+      echo "MaxPanel is not running. Check sudo maxpanel-ctl status and sudo maxpanel-ctl logs." >&2
+      exit 1
+    fi
+    target=$bind
+    if [[ $target == 0.0.0.0 ]]; then target=127.0.0.1; fi
+    if ! "$bin" --listen "$target:$port" --check --tls-cert /etc/maxpanel/tls/cert.pem; then
+      echo "The local HTTPS check failed. Check the listener, certificate and service logs." >&2
+      exit 1
+    fi
+    echo "Local HTTPS and version verified. External access has not been tested."
+    if [[ $target == 127.* && $bind != 0.0.0.0 ]]; then
+      echo "This listener only accepts local connections. Use an SSH tunnel."
+    else
+      echo "If direct access times out, compare your current public IP with the provider and host firewall rules."
+      if command -v ufw >/dev/null; then
+        echo "Review inbound rules with sudo ufw status numbered."
+      fi
+    fi
+    echo "On your computer, replace user@server with your SSH destination and run"
+    printf 'ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:9443:%s:%s -p %s user@server\n' "$target" "$port" "$sshport"
+    echo "Open https://127.0.0.1:9443 and compare the fingerprint with sudo maxpanel-ctl info."
+    ;;
   info)
     "$bin" --version
     printf 'HTTPS %s:%s\nSSH port %s\n' "$(setting MP_BIND)" "$(setting MP_PORT)" "$(setting MP_SSH)"
@@ -75,5 +110,5 @@ case "${1:-help}" in
   uninstall)
 @UNINSTALL@
     ;;
-  *) echo "Usage: sudo maxpanel-ctl status | info | logs [n] | start | stop | restart | setup-token | reset-password | reset-totp | backup | update | uninstall" ;;
+  *) echo "Usage: sudo maxpanel-ctl status | info | doctor | logs [n] | start | stop | restart | setup-token | reset-password | reset-totp | backup | update | uninstall" ;;
 esac
