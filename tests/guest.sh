@@ -1,14 +1,18 @@
 #!/bin/bash
 # Cloud-init user data for a disposable Debian guest without external networking.
 set -euo pipefail
+# Never register the poweroff handler or change APT on an ordinary host.
+[[ -b /dev/disk/by-label/cidata ]] || { echo "Use tests/vm.sh in a disposable guest." >&2; exit 2; }
+mkdir -p /mnt/seed
+mount -o ro /dev/disk/by-label/cidata /mnt/seed
+if ! grep -qx 'instance-id: mp-vm' /mnt/seed/meta-data || [[ ! -f /mnt/seed/pkgs/Packages || ! -f /mnt/seed/mp.run ]]; then
+  umount /mnt/seed
+  exit 2
+fi
 exec >/dev/console 2>&1
 trap 'echo "MPGUEST exit=$?"; systemctl --no-block poweroff' EXIT
 echo "MPGUEST boot"
 grep -E '^(MemTotal|MemAvailable|SwapTotal)' /proc/meminfo
-mkdir -p /mnt/seed
-mount -o ro /dev/disk/by-label/cidata /mnt/seed
-# Guest-only, use the Debian packages copied onto the read-only NoCloud disk.
-test -f /mnt/seed/pkgs/Packages
 arch=$(dpkg --print-architecture)
 if [[ -f /mnt/seed/architecture ]]; then
   [[ $arch == "$(cat /mnt/seed/architecture)" ]]
@@ -162,7 +166,7 @@ if Path("/mnt/seed/guest_acme.py").exists():
     import sys
     sys.path.insert(0, "/mnt/seed")
     import guest_acme
-    guest_acme.exercise(job)
+    guest_acme.exercise(job, request)
 print("MPGUEST hosting RSS bytes",request("metrics")["panel_rss"],flush=True)
 cold_db = Path("/mnt/seed/cold-db").exists()
 if cold_db or any(Path("/mnt/seed/pkgs").glob("php8.2-fpm_*.deb")):
@@ -230,6 +234,11 @@ for module,package,unit in [("redis","redis-server","redis-server"),("docker","d
         subprocess.run(["docker","info","--format","{{.ServerVersion}}"],check=True,timeout=45)
     print("MPGUEST optional",module,"PASS",flush=True)
     subprocess.run(["grep","-E","^(MemAvailable|SwapTotal)","/proc/meminfo"],check=True)
+if Path("/mnt/seed/guest_access.py").exists():
+    import sys
+    sys.path.insert(0, "/mnt/seed")
+    import guest_access
+    guest_access.exercise()
 PY
 printf '%s\n' "synthetic recovery password" "synthetic recovery password" | maxpanel-ctl reset-password
 sleep 2
