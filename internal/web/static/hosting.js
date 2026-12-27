@@ -94,8 +94,8 @@ const Hosting = (() => {
     banner.textContent = msg;
     if (error) banner.scrollIntoView({block:"nearest"});
   }
-  function setup() {
-    return websiteSetup({catalog, site, field, check, form, hint, line, between, article, button,
+  function setup(certificate) {
+    return websiteSetup({catalog, site, certificate, field, check, form, hint, line, between, article, button,
       badge, runtimes, types, run, jump, show, report:msg => progress(msg,true)});
   }
   async function activity(box) {
@@ -401,7 +401,8 @@ const Hosting = (() => {
       line(link("Visit website",url),button("All websites",() => go("websites")))),tabs,body);
     if (!root().inert) tabs.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
     body.append(hint("Loading website details…"));
-    const data = await api(siteAPI("details"));
+    const inspect = tab === "Domains" && site.tls;
+    const data = await api(siteAPI("details", inspect ? {certificate:1} : {}));
     if (epoch !== generation) return;
     body.replaceChildren();
     await actions[tab](body,data);
@@ -450,8 +451,8 @@ const Hosting = (() => {
     }
     container.append(article("Remove website",danger("Delete website","This removes the site files, account, database and managed configuration. MaxPanel first saves a private backup on the server. Download a copy before deletion.", confirm => run("delete",{confirm}))));
   }
-  function domains(container) {
-    container.append(...setup());
+  function domains(container, data) {
+    container.append(...setup(data.certificate));
   }
   function database(container,data) {
     if (!site.database) {
