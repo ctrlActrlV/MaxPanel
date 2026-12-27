@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ctrlActrlV/MaxPanel/releases/tag/v0.5.0">Get v0.5.0</a> ·
+  <a href="https://github.com/ctrlActrlV/MaxPanel/releases/tag/v0.5.1">Get v0.5.1</a> ·
   <a href="INSTALL.md">Installation</a> ·
   <a href="HOSTING.md">Hosting guide</a> ·
   <a href="SECURITY.md">Security</a> ·
@@ -23,28 +23,30 @@ The dashboard runs from one Go binary. It needs no separate panel database, Dock
 > [!IMPORTANT]
 > MaxPanel is for **one administrator managing trusted websites**. The panel runs as root. Use a dedicated management hostname and restrict TCP **8443** to your IP or a private network before installing. Keep SSH access available.
 
-**[What’s new in v0.5.0](CHANGELOG.md#v050)** · [Install in one command](#install-in-one-command) · [Upgrade](INSTALL.md#upgrading-to-v050) · [Create a website](#publish-your-first-website)
+**[What’s new in v0.5.1](CHANGELOG.md#v051)** · [Install in one command](#install-in-one-command) · [Upgrade](INSTALL.md#upgrading-to-v051) · [Create a website](#publish-your-first-website)
+
+[Check a website certificate](#check-a-website-certificate) or [recover panel access over SSH](INSTALL.md#if-the-panel-stops-opening).
 
 Search by domain or alias with **Ctrl K** or **Command K**. Select **Manage** to open a website. You can bookmark its files, database, backups or logs and use Back to return to your filtered list.
 
-![Websites in MaxPanel v0.5.0 with six hosting types, search, status filters and Manage controls](docs/websites.png)
+![Websites in MaxPanel with six hosting types, search, status filters and Manage controls](docs/websites.png)
 
 ## Install in one command
 
 Start with a fresh systemd server, working APT sources, `curl`, CA certificates and `sudo`. MaxPanel builds are available for AMD64, ARM64, ARMv7 and ARMv6. Website packages vary by OS and CPU.
 
-Run this command over SSH to install **MaxPanel v0.5.0**. If you are already root, replace `sudo bash` with `bash`.
+Run this command over SSH to install **MaxPanel v0.5.1**. If you are already root, replace `sudo bash` with `bash`.
 
 ```sh
-(f=$(mktemp /tmp/maxpanel.XXXXXXXX) && trap 'rm -f -- "$f"' EXIT && curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize 262144 https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.5.0/install.sh -o "$f" && echo "7c44c0764c5e54a431473d1f338b2f6394a22ee984b26bcea57bc4d2f4bfe59e  $f" | sha256sum -c --status - && sudo bash "$f")
+(f=$(mktemp /tmp/maxpanel.XXXXXXXX) && trap 'rm -f -- "$f"' EXIT && curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize 262144 https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.5.1/install.sh -o "$f" && echo "19922bf8ae4b882955f2c704124264a348f5ae28fd1c01ec2b06e09e4d5e9bf7  $f" | sha256sum -c --status - && sudo bash "$f")
 ```
 
-The command checks the installer’s SHA-256 before running it with `sudo`. The installer selects the binary for your CPU, checks its digest and enables MaxPanel and Nginx. You can also [inspect the installer](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.5.0/install.sh) and [review the build attestations](https://github.com/ctrlActrlV/MaxPanel/attestations).
+The command checks the installer’s SHA-256 before running it with `sudo`. The installer selects the binary for your CPU, checks its digest and enables MaxPanel and Nginx. You can also [inspect the installer](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.5.1/install.sh) and [review the build attestations](https://github.com/ctrlActrlV/MaxPanel/attestations).
 
-For an offline installation, download the [universal installer](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.5.0/maxpanel-v0.5.0.run) and compare its SHA-256 against the [checksums](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.5.0/SHA256SUMS.txt). Run the installer from its directory.
+For an offline installation, download the [universal installer](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.5.1/maxpanel-v0.5.1.run) and compare its SHA-256 against the [checksums](https://github.com/ctrlActrlV/MaxPanel/releases/download/v0.5.1/SHA256SUMS.txt). Run the installer from its directory.
 
 ```sh
-sudo bash maxpanel-v0.5.0.run
+sudo bash maxpanel-v0.5.1.run
 ```
 
 The offline installer defers Nginx until the first site. See [installation options](INSTALL.md) for a custom port, a loopback-only listener, SSH tunneling and upgrades.
@@ -55,6 +57,8 @@ The offline installer defers Nginx until the first site. See [installation optio
 2. Compare the self-signed certificate fingerprint with the output of `sudo maxpanel-ctl info` over SSH. Stop if they differ.
 3. Get the one-time setup token with `sudo maxpanel-ctl setup-token`. Create your administrator and choose a unique password of at least 12 characters.
 4. Go to **Security → Set up authenticator**. After verification, wait for the next code before signing in.
+
+If the panel won’t open, keep your SSH session open and run `sudo maxpanel-ctl doctor`. It checks local HTTPS and prints a tunnel command for your configured address and port. It leaves firewall rules unchanged.
 
 ## Publish your first website
 
@@ -95,16 +99,30 @@ For Node.js and Python, upload the project and choose **Install dependencies**. 
 
 The [hosting guide](HOSTING.md) covers aliases, runtime changes, databases, application logs, uploads, backups and recovery.
 
+## Check a website certificate
+
+Open **Websites → Manage → Domains** on an HTTPS site. Under **HTTPS certificate**, check which saved domains the certificate covers, when it expires and whether the Certbot renewal timer is active.
+
+<p align="center">
+  <img src="docs/certificate.png" width="73%" alt="Desktop Domains page showing a certificate that covers both saved domains and an active Certbot renewal timer">
+  <img src="docs/certificate-warning-phone.png" width="21%" alt="Phone view warning that the certificate has expired and the renewal timer is inactive">
+</p>
+
+Opening this page reads the certificate on the server. Compare its expiry with the certificate visitors see in a browser. If renewal failed, check DNS and HTTP access for every domain before choosing **Run Certbot**. [Troubleshoot HTTPS](HOSTING.md)
+
 ## Running on 512 MiB
 
 Start with static sites or a small proxy. The panel’s systemd unit limits it to 64 MiB and half of one CPU core. The operating system, databases and hosted applications consume additional memory. Check **Overview** before adding services.
 
-In a ten-minute test, a 512 MiB Debian container with swap disabled served 14,550 successful requests across six small sample sites while performing ten WordPress backups and database updates. The panel peaked at 20.8 MiB of resident memory during traffic. The container reached its memory limit including file cache, with no out-of-memory kills. It shared the host kernel and used a service fixture. Actual capacity depends on traffic, plugins and database size. [Test setup](tests/README.md)
+In a Debian 13 VM with 512 MiB of RAM and no swap, the v0.5.1 panel used 14.5 MiB of resident memory at a checkpoint after a test certificate renewal. Peak usage and total server memory depend on your workload.
+
+In an earlier ten-minute test with v0.5.0, a 512 MiB Debian container with swap disabled served 14,550 successful requests across six small sample sites while performing ten WordPress backups and database updates. The panel peaked at 20.8 MiB of resident memory during traffic. The container reached its memory limit including file cache, with no out-of-memory kills. It shared the host kernel and used a service fixture. Actual capacity depends on traffic, plugins and database size. [Test setup](tests/README.md)
 
 ## Maintenance
 
 | Task | Command or screen |
 | --- | --- |
+| [Troubleshoot panel access](INSTALL.md#if-the-panel-stops-opening) | `sudo maxpanel-ctl doctor` |
 | Check the service | `sudo maxpanel-ctl status` |
 | Read recent logs | `sudo maxpanel-ctl logs` |
 | Back up panel settings and credentials | Run `sudo maxpanel-ctl backup` in a private directory |

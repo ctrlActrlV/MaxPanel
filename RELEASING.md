@@ -15,7 +15,7 @@ Update the version in Makefile, cmd/maxpanel/main.go, scripts/release.py and the
 
 ```sh
 make vet test
-GITHUB_REPOSITORY=ctrlActrlV/MaxPanel make release VERSION=v0.5.0
+GITHUB_REPOSITORY=ctrlActrlV/MaxPanel make release VERSION=v0.5.1
 shellcheck dist/install.sh dist/offline.sh tests/*.sh tests/fixtures/*
 (cd dist && sha256sum --strict -c SHA256SUMS.txt)
 bash tests/install.sh
@@ -27,15 +27,15 @@ The command printed by the build is valid only after that build's matching asset
 
 To publish from the browser after CI passes, open **Actions → Release → Run workflow**, select **main** and enter the matching version. This creates a new tag at the exact commit the workflow built. It refuses to reuse a tag. For this route, allow the main branch in the release environment and verify provenance with `--source-ref refs/heads/main` and the workflow’s exact `--source-digest` commit. The commands below describe the alternative tag-push route.
 
-After a green CI run, confirm the target commit and tag that exact commit. For example, from the reviewed commit on main run `git tag -a v0.5.0 -m "MaxPanel v0.5.0"` and `git push origin refs/tags/v0.5.0`. Use signed tags if configured. This triggers publication. The build stage tests the installers with synthetic downloads. Only the publish job has repository write access. It downloads the selected artifacts without checking out or running project code, verifies the manifest and requests provenance on public repositories.
+After a green CI run, confirm the target commit and tag that exact commit. For example, from the reviewed commit on main run `git tag -a v0.5.1 -m "MaxPanel v0.5.1"` and `git push origin refs/tags/v0.5.1`. Use signed tags if configured. This triggers publication. The build stage tests the installers with synthetic downloads. Only the publish job has repository write access. It downloads the selected artifacts without checking out or running project code, verifies the manifest and requests provenance on public repositories.
 
 Download the assets into a new private directory and check them before use. Replace ctrlActrlV/MaxPanel below with the exact trusted repository. Use a recent GitHub CLI on a trusted workstation for [attestation verification](https://cli.github.com/manual/gh_attestation_verify).
 
 ```sh
 repo=ctrlActrlV/MaxPanel
-gh release download v0.5.0 --repo "$repo"
-gh attestation verify install.sh --repo "$repo" --signer-workflow "$repo/.github/workflows/release.yml" --source-ref refs/tags/v0.5.0
-gh attestation verify SHA256SUMS.txt --repo "$repo" --signer-workflow "$repo/.github/workflows/release.yml" --source-ref refs/tags/v0.5.0
+gh release download v0.5.1 --repo "$repo"
+gh attestation verify install.sh --repo "$repo" --signer-workflow "$repo/.github/workflows/release.yml" --source-ref refs/tags/v0.5.1
+gh attestation verify SHA256SUMS.txt --repo "$repo" --signer-workflow "$repo/.github/workflows/release.yml" --source-ref refs/tags/v0.5.1
 sha256sum --strict -c SHA256SUMS.txt
 ```
 

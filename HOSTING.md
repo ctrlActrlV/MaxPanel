@@ -8,7 +8,7 @@ The panel uses the local package manager. Creating a site can install packages a
 
 ## Publish a website
 
-In the v0.5.0 dashboard you can start from **Overview** or **Websites**. Search by domain or alias with **Ctrl K** or **Command K**. **Databases** and **Backups** open the corresponding controls for a selected website. The connection column shows the configured protocol. Check certificate renewal under **Manage → Domains**.
+Start from **Overview** or **Websites**. Search by domain or alias with **Ctrl K** or **Command K**. **Databases** and **Backups** open the corresponding controls for a selected website. The connection column shows the configured protocol. Open **Manage → Domains** to review HTTPS.
 
 1. Open **Websites → Add website**. Choose the type and enter the primary domain. A subdomain such as `shop.example.com` is enough. Use **Add another domain** only when another full name should open the same site. Up to 15 extra domains are supported. Paste a comma-separated list to fill several rows. A nickname like `shop` is incomplete. No www address is added automatically. Use ASCII or punycode. Pasting `https://SHOP.example.com/` fills in `shop.example.com`. HTTPS is a separate choice.
 2. At your DNS provider, point the A record for each name to the server's public IPv4 address. Remove stale AAAA records if the server does not serve IPv6. You can set up a website before DNS propagates.
@@ -17,6 +17,12 @@ In the v0.5.0 dashboard you can start from **Overview** or **Websites**. Search 
 5. Request HTTPS during creation if DNS is ready, or use **Domains → Enable HTTPS** afterward. Certbot validates the primary name and every alias via HTTP on port 80. Nginx serves the challenge from a central folder, redirects other HTTP requests to HTTPS and reloads after certificate renewal. Check the certbot timer if renewal fails. If initial issuance fails, fix DNS or reachability and retry on the existing HTTP site. Avoid entering credentials on public HTTP.
 
 Each website tab has its own address. Bookmark a folder, file, database import or backup recovery page. Unsaved file changes prompt before leaving. If some uploads fail, check the per-file results and retry only the affected files. Choose **Replace matching files** only when intended. Reverse proxies serve an existing HTTP application and have no file manager.
+
+## Check a website certificate
+
+In v0.5.1, open **Websites → Manage → Domains** on a site with HTTPS enabled. The page reads the local certificate, checks coverage for all saved names and shows the expiry in your browser’s local time. It also reports the Certbot renewal timer. Opening the page does not request a certificate. Reload the page to check again.
+
+An active timer alone does not confirm a successful renewal. Check the certificate presented to an outside browser and compare the expiry. If the timer is inactive or a recent renewal failed, review `sudo systemctl status certbot.timer` and `sudo journalctl -u certbot.service -n 50`. Verify DNS and public HTTP access for every name. **Run Certbot** (called **Check certificate** in v0.5.0) can contact the certificate authority. Use it after correcting the problem. The panel’s own management certificate is separate.
 
 ## Site types
 
